@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - After the update the plugin removes what older versions left behind: `api/wildcard.php` (only the plugin's own copy) and the blocks the plugin added to `api/.htaccess`. A failed step is retried and logged (#2)
 - Enabling the plugin on PHP 8 no longer fails with an undefined `PREG_OFFSET_MATCH` constant, because the `.htaccess` editing is gone (#2)
+- Only one instance of the plugin can be added: it now tells osTicket through `isMultiInstance()`, which osTicket asks, instead of `isSingleton()`, which it never asked. Instances added before are kept; one is enough, delete the others in the admin panel (#7)
+- Enabling the plugin stores the installed version in the config of its instance, where the plugin reads it, so the first request after installing no longer runs the update a second time (#7)
+- The instance the plugin creates on install is enabled again. On PHP 8, osTicket failed to save its settings and left it disabled, so the endpoint did not work until it was enabled by hand. The update does not change existing installs: if the instance is shown as disabled, enable it under Admin Panel → Manage → Plugins (#7)
+- The installed version is no longer a field of the plugin settings. Saving the settings, and creating the instance on install, overwrote it with an empty value (#7)
+- Every error while installing the plugin is written to the PHP error log, also when the same cleanup error was logged less than an hour ago. All log lines start with `[API Key Wildcard]`; the README says where to look (#6)
+- From this version on, a later downgrade to this or a newer version also runs the update check, so cleanup and stored version follow any version change. Going back to 2.0.x needs uninstalling and installing the plugin again (#8)
+- A failure to store the installed version is written to the PHP error log (#6)
+- Installing the plugin stores "Log Wildcard API Access" as on, its default; an install from the admin panel could save it as off. Existing installs keep their stored value, so check the setting after the update. The setting itself has no effect yet (#5, #7)
 
 ## [2.0.1] - 2025-12-16
 

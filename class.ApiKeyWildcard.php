@@ -34,12 +34,12 @@ class ApiKeyWildcardPlugin extends Plugin
     private static $forwarding = false;
 
     /**
-     * Only one instance of this plugin is needed.
-     * Multiple instances would all do the same thing.
+     * Only one instance of this plugin is needed: multiple instances would
+     * all do the same thing. osTicket asks this before it adds an instance.
      */
-    function isSingleton()
+    function isMultiInstance()
     {
-        return true;
+        return false;
     }
 
     /**
@@ -69,8 +69,8 @@ class ApiKeyWildcardPlugin extends Plugin
         // Get installed version from config
         $installedVersion = $this->getConfig()->get('installed_version');
 
-        // First time activation or update needed?
-        if (!$installedVersion || version_compare($installedVersion, $currentVersion, '<')) {
+        // First activation, update or downgrade: any difference counts
+        if ($installedVersion !== $currentVersion) {
             $this->performUpdate($installedVersion, $currentVersion);
         }
     }
@@ -119,33 +119,64 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
-     * Called when plugin is enabled.
+     * Called when plugin is installed.
      * Creates the singleton instance and removes leftovers of older versions.
+     *
+     * osTicket ignores the return value and shows no message, so every
+     * error goes to the PHP error log.
+     *
+     * @return bool Whether instance, cleanup and saving the version succeeded
      */
     function enable()
     {
+        $instance = null;
+        foreach ($this->getInstances() as $existing) {
+            $instance = $existing;
+            break;
+        }
+
         // Auto-create instance for singleton plugin
-        if ($this->isSingleton() && $this->getNumInstances() === 0) {
+        $complete = true;
+        if (!$instance) {
+            // log_wildcard_access must be named: the install request saves
+            // the settings form, where a missing checkbox means "off"
             $instanceVars = [
                 'name' => $this->getName(),
                 'isactive' => 1,
-                'notes' => 'Auto-created singleton instance'
+                'notes' => 'Auto-created singleton instance',
+                'log_wildcard_access' => 1
             ];
 
-            if (!$this->addInstance($instanceVars, $instanceErrors)) {
-                error_log(sprintf(
-                    '[API Key Wildcard] Failed to auto-create instance: %s',
+            // Must be an array: osTicket counts it while saving the instance
+            // config, and on PHP 8 a null leaves the instance disabled
+            $instanceErrors = [];
+            $instance = $this->addInstance($instanceVars, $instanceErrors);
+            if (!$instance) {
+                error_log(PluginConstants::LOG_PREFIX . sprintf(
+                    'Failed to auto-create instance: %s',
                     json_encode($instanceErrors)
                 ));
-                return $instanceErrors;
+                return false;
             }
 
-            error_log('[API Key Wildcard] Auto-created singleton instance');
+            // osTicket returns the instance even when saving its settings failed
+            if ($instanceErrors || !$instance->isEnabled()) {
+                error_log(PluginConstants::LOG_PREFIX . sprintf(
+                    'Failed to enable the auto-created instance, enable it in the admin panel: %s',
+                    json_encode($instanceErrors)
+                ));
+                $complete = false;
+            } else {
+                error_log(PluginConstants::LOG_PREFIX . 'Auto-created singleton instance');
+            }
         }
+
+        // The version belongs in the instance config that bootstrap() reads
+        $this->getConfig($instance);
 
         $pluginInfo = include(__DIR__ . '/plugin.php');
 
-        return $this->performUpdate(null, $pluginInfo['version']);
+        return $this->performUpdate(null, $pluginInfo['version'], false) && $complete;
     }
 
     /**
@@ -155,70 +186,73 @@ class ApiKeyWildcardPlugin extends Plugin
      *
      * @param string|null $fromVersion Previously installed version
      * @param string $toVersion New version from plugin.php
-     * @return bool|array True on success, array of errors on failure
+     * @param bool $throttleLog Log failed steps at most once per hour, for
+     *     the retries on every request
+     * @return bool Whether cleanup and saving succeeded; failures are logged
      */
-    function performUpdate($fromVersion, $toVersion)
+    function performUpdate($fromVersion, $toVersion, $throttleLog = true)
     {
         $errors = (new LegacyCleanup(ROOT_DIR . 'api'))->run();
 
         if ($errors) {
-            $this->logCleanupErrors($errors);
-            return $errors;
+            $this->logUpdateErrors($errors, $throttleLog);
+            return false;
         }
 
-        $this->getConfig()->set('installed_version', $toVersion);
+        // set() returns null when the row could not be written
+        if ($this->getConfig()->set('installed_version', $toVersion) === null) {
+            $this->logUpdateErrors(
+                [sprintf('Could not store the installed version v%s', $toVersion)],
+                $throttleLog
+            );
+            return false;
+        }
 
         if ($fromVersion) {
-            error_log(sprintf(
-                'API Key Wildcard Plugin: Updated from v%s to v%s',
+            error_log(PluginConstants::LOG_PREFIX . sprintf(
+                'Version changed from v%s to v%s',
                 $fromVersion,
                 $toVersion
             ));
         } else {
-            error_log(sprintf('API Key Wildcard Plugin: Installed v%s', $toVersion));
+            error_log(PluginConstants::LOG_PREFIX . sprintf('Installed v%s', $toVersion));
         }
 
         return true;
     }
 
     /**
-     * Log failed cleanup steps, at most once per hour: the cleanup is retried
-     * on every request until it succeeds.
+     * Log failed update steps. Throttled to once per hour for the retries
+     * on every request until the update succeeds. The throttle time is kept
+     * in the config table, so it cannot hold while that table is unwritable.
      */
-    private function logCleanupErrors(array $errors)
+    private function logUpdateErrors(array $errors, $throttle)
     {
         $config = $this->getConfig();
-        if (time() - (int) $config->get('cleanup_logged_at') < 3600) {
+        if ($throttle && time() - (int) $config->get('cleanup_logged_at') < 3600) {
             return;
         }
         $config->set('cleanup_logged_at', time());
 
         foreach ($errors as $error) {
-            error_log('[API Key Wildcard] ' . $error);
+            error_log(PluginConstants::LOG_PREFIX . $error);
         }
     }
 }
 
 /**
  * Plugin configuration
+ *
+ * installed_version and cleanup_logged_at are kept in the same config, but
+ * are no form fields: saving the form would overwrite them with the field
+ * value, and when the instance is created osTicket writes them in a way
+ * that makes the plugin's own set() fail in the same request.
  */
 class ApiKeyWildcardConfig extends PluginConfig
 {
     function getOptions()
     {
         return [
-            'installed_version' => new TextboxField([
-                'id' => 'installed_version',
-                'label' => 'Installed Version',
-                'configuration' => [
-                    'desc' => 'Currently installed plugin version (auto-updated)',
-                    'size' => 10,
-                    'length' => 10
-                ],
-                'default' => '',
-                'required' => false,
-                'disabled' => true
-            ]),
             'log_wildcard_access' => new BooleanField([
                 'id' => 'log_wildcard_access',
                 'label' => 'Log Wildcard API Access',

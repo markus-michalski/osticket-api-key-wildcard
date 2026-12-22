@@ -1,27 +1,183 @@
 <?php
-// Stand-ins for the parts of osTicket the routing test touches
+// Stand-ins for the parts of osTicket the tests touch
 class Plugin
 {
+    var $config;
+
+    /** @var PluginInstance[] */
+    public $instances = [];
+
+    /** @var array|null Errors addInstance() reports instead of creating one */
+    public $addInstanceErrors;
+
+    /** @var array|null Errors of saving the new instance's settings, which osTicket returns anyway */
+    public $instanceUpdateErrors;
+
+    /** @var bool Saving the new instance fails without reporting an error */
+    public $instanceStaysDisabled = false;
+
+    // Like osTicket: cached, replaced by an instance's config when one is given
+    function getConfig($instance = null)
+    {
+        if (!isset($this->config) || $instance) {
+            $this->config = $instance ? $instance->getConfig() : new PluginConfig(null);
+        }
+        return $this->config;
+    }
+
+    function getName()
+    {
+        return 'API Key Wildcard Support';
+    }
+
+    function isMultiInstance()
+    {
+        return true;
+    }
+
+    function getNumInstances()
+    {
+        return count($this->instances);
+    }
+
+    function getInstances()
+    {
+        return $this->instances;
+    }
+
+    function addInstance($vars, &$errors)
+    {
+        if ($this->addInstanceErrors) {
+            $errors = $this->addInstanceErrors;
+            return false;
+        }
+        $instance = new PluginInstance(count($this->instances) + 1, $vars);
+        $this->instances[] = $instance;
+        // Like osTicket: the temporary config is dropped
+        $this->config = null;
+        // Like osTicket 1.18 on PHP 8: PluginConfig::store() counts $errors,
+        // fails on null and the instance stays disabled, but is returned
+        if ($errors === null) {
+            $errors = ['err' => 'count(): Argument #1 ($value) must be of type Countable|array, null given'];
+        } elseif ($this->instanceUpdateErrors) {
+            $errors = $this->instanceUpdateErrors;
+        } elseif (!$this->instanceStaysDisabled) {
+            // Like osTicket: saving the settings form writes every field
+            // through the instance config. On an admin request a checkbox
+            // that is not in $vars is saved as unchecked.
+            $class = $this->config_class;
+            foreach ((new $class(null))->getOptions() as $key => $field) {
+                $value = $field instanceof BooleanField
+                    ? (empty($vars[$key]) ? '0' : '1')
+                    : (string) ($vars[$key] ?? '');
+                $instance->getConfig()->set($key, $value);
+            }
+            $instance->enabled = (bool) $vars['isactive'];
+        }
+        return $instance;
+    }
+}
+
+class FormField
+{
+    public $options;
+
+    function __construct(array $options)
+    {
+        $this->options = $options;
+    }
+}
+
+class BooleanField extends FormField
+{
+}
+
+class PluginInstance
+{
+    public $id;
+    public $vars;
+    public $enabled = false;
     private $config;
+
+    function __construct($id, $vars)
+    {
+        $this->id = $id;
+        $this->vars = $vars;
+    }
+
+    function isEnabled()
+    {
+        return $this->enabled;
+    }
 
     function getConfig()
     {
-        return $this->config ?: ($this->config = new PluginConfig());
+        if (!$this->config) {
+            $this->config = new PluginConfig('plugin.1.instance.' . $this->id);
+            $this->config->setInstance($this);
+        }
+        return $this->config;
     }
 }
 
 class PluginConfig
 {
-    public $values = [];
+    /** @var array Stored values by namespace, like osTicket's config table */
+    public static $store = [];
 
-    function get($key)
+    /** @var string[] Keys the database refuses to write */
+    public static $failingKeys = [];
+
+    public $namespace;
+    private $instance;
+
+    /** @var array Rows of the namespace when this object was created */
+    private $loaded;
+
+    function __construct($namespace = null)
     {
-        return $this->values[$key] ?? null;
+        $this->namespace = $namespace;
+        $this->loaded = self::$store[(string) $namespace] ?? [];
     }
 
+    function getOptions()
+    {
+        return [];
+    }
+
+    // Like osTicket's Config::get(): only what was loaded or updated
+    function get($key)
+    {
+        return $this->loaded[$key] ?? null;
+    }
+
+    // Like osTicket's Config::set(): a loaded row is updated; any other key
+    // is inserted, not cached, and fails silently when the row exists
     function set($key, $value)
     {
-        $this->values[$key] = $value;
+        $namespace = (string) $this->namespace;
+        $isLoaded = array_key_exists($key, $this->loaded);
+
+        if (in_array($key, self::$failingKeys, true)
+            || (!$isLoaded && isset(self::$store[$namespace][$key]))) {
+            return null;
+        }
+
+        self::$store[$namespace][$key] = $value;
+        if ($isLoaded) {
+            $this->loaded[$key] = $value;
+        }
+        return $value;
+    }
+
+    function getInstance()
+    {
+        return $this->instance;
+    }
+
+    function setInstance($instance)
+    {
+        $this->instance = $instance;
     }
 }
 

@@ -10,8 +10,9 @@ $_SERVER['REQUEST_METHOD'] = 'POST';
 check((new WildcardApiController())->requireApiKey() === 'core key check', 'core key check applies while the plugin is not running');
 check(!class_exists('WildcardTicketApiController', false), 'class name of the old api/wildcard.php stays free');
 
+$version = (include __DIR__ . '/../plugin.php')['version'];
+PluginConfig::$store[''] = ['installed_version' => $version];
 $plugin = new ApiKeyWildcardPlugin();
-$plugin->getConfig()->set('installed_version', '999.0.0');
 $plugin->bootstrap();
 $plugin->bootstrap();
 check(ApiKeyWildcardPlugin::isRunning(), 'running after bootstrap');
@@ -57,14 +58,14 @@ mkdir(ROOT_DIR . 'api');
 $htaccess = ROOT_DIR . 'api/.htaccess';
 file_put_contents($htaccess, "RewriteRule ^wildcard/(.*)$ wildcard.php/\$1 [L,QSA]\n");
 ini_set('error_log', ROOT_DIR . 'error.log');
-$version = (include __DIR__ . '/../plugin.php')['version'];
-$plugin->getConfig()->set('installed_version', '1.0.0');
-$plugin->bootstrap();
-$plugin->bootstrap();
-check($plugin->getConfig()->get('installed_version') === '1.0.0', 'failed cleanup: version not saved');
+PluginConfig::$store['']['installed_version'] = '1.0.0';
+// A new plugin object per request, so the config rows are loaded again
+(new ApiKeyWildcardPlugin())->bootstrap();
+(new ApiKeyWildcardPlugin())->bootstrap();
+check(PluginConfig::$store['']['installed_version'] === '1.0.0', 'failed cleanup: version not saved');
 check(substr_count(file_get_contents(ROOT_DIR . 'error.log'), 'remaining rewrite rule') === 1, 'failed cleanup: logged once per hour');
 unlink($htaccess);
-$plugin->bootstrap();
-check($plugin->getConfig()->get('installed_version') === $version, 'cleanup retried and version saved');
+(new ApiKeyWildcardPlugin())->bootstrap();
+check(PluginConfig::$store['']['installed_version'] === $version, 'cleanup retried and version saved');
 
 finish();

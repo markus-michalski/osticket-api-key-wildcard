@@ -10,6 +10,9 @@ class PluginConstants
     // Plugin identification
     const PLUGIN_SLUG = 'api-key-wildcard';
 
+    // Prefix of every line the plugin writes to the PHP error log
+    const LOG_PREFIX = '[API Key Wildcard] ';
+
     // Wildcard configuration
     const WILDCARD_IP = '0.0.0.0';
 
