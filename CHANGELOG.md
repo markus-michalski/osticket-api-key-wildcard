@@ -11,10 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Changed
-- Nothing yet
+- The wildcard route `/api/wildcard/tickets.{json,xml,email}` is now registered on osTicket's API dispatcher through the `api` signal. The plugin no longer copies `wildcard.php` into osTicket's `api/` directory and no longer edits `api/.htaccess`; the URL and the ticket creation stay the same. NGINX setups no longer need a separate location for `wildcard.php`, the standard osTicket API rewrite is enough (#2)
+
+### Removed
+- `wildcard.php`, `PluginInstaller`, `HtaccessManager` and the sample `.htaccess` (#2)
 
 ### Fixed
-- Nothing yet
+- On the first request after the update, the plugin removes what older versions left behind: `api/wildcard.php` (only the plugin's own copy) and the blocks the plugin added to `api/.htaccess`. Rules you added by hand in an NGINX configuration must be removed by hand (#2)
+- Enabling the plugin on PHP 8 no longer fails with an undefined `PREG_OFFSET_MATCH` constant, because the `.htaccess` editing is gone (#2)
 
 ## [2.0.1] - 2025-12-16
 

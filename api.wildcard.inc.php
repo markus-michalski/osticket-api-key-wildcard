@@ -2,15 +2,15 @@
 /**
  * Wildcard API Include
  *
- * This file provides wrapper functions to enable wildcard IP support (0.0.0.0)
- * without redefining the core API classes.
+ * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the route
+ * the plugin registers on osTicket's API dispatcher, only when a request
+ * to /api/wildcard/tickets.{xml,json,email} arrives.
  *
- * Since main.inc.php already loads class.api.php, we can't redeclare the classes.
- * Instead, we monkey-patch the methods we need at runtime.
+ * SECURITY WARNING: Only use in development environments!
  */
 
-// Original API class is already loaded by main.inc.php
-// We'll create wrapper/helper functions instead
+require_once INCLUDE_DIR . 'class.api.php';
+require_once INCLUDE_DIR . 'api.tickets.php';
 
 // Load Format class for XSS prevention
 require_once INCLUDE_DIR . 'class.format.php';
@@ -122,6 +122,12 @@ class WildcardApiController extends ApiController {
     }
 }
 
-// Override ApiController for ticket creation
-// Note: We use class_alias to make WildcardApiController available as ApiController
-// within the scope of wildcard.php
+/**
+ * Ticket API controller that validates the API key with wildcard support
+ */
+class WildcardTicketApiController extends TicketApiController {
+    function requireApiKey() {
+        $validator = new WildcardApiController();
+        return $validator->requireApiKey();
+    }
+}

@@ -37,7 +37,6 @@ jobs:
         run: |
           echo "Verifying plugin structure..."
           test -f plugin.php || { echo "Error: plugin.php not found"; exit 1; }
-          test -f wildcard.php || { echo "Error: wildcard.php not found"; exit 1; }
           test -f class.ApiKeyWildcard.php || { echo "Error: class.ApiKeyWildcard.php not found"; exit 1; }
           test -f api.wildcard.inc.php || { echo "Error: api.wildcard.inc.php not found"; exit 1; }
           test -f CHANGELOG.md || { echo "Error: CHANGELOG.md not found"; exit 1; }
