@@ -34,12 +34,12 @@ class ApiKeyWildcardPlugin extends Plugin
     private static $forwarding = false;
 
     /**
-     * Only one instance of this plugin is needed.
-     * Multiple instances would all do the same thing.
+     * Only one instance of this plugin is needed: multiple instances would
+     * all do the same thing. osTicket asks this before it adds an instance.
      */
-    function isSingleton()
+    function isMultiInstance()
     {
-        return true;
+        return false;
     }
 
     /**
@@ -124,15 +124,22 @@ class ApiKeyWildcardPlugin extends Plugin
      */
     function enable()
     {
+        $instance = null;
+        foreach ($this->getInstances() as $existing) {
+            $instance = $existing;
+            break;
+        }
+
         // Auto-create instance for singleton plugin
-        if ($this->isSingleton() && $this->getNumInstances() === 0) {
+        if (!$instance) {
             $instanceVars = [
                 'name' => $this->getName(),
                 'isactive' => 1,
                 'notes' => 'Auto-created singleton instance'
             ];
 
-            if (!$this->addInstance($instanceVars, $instanceErrors)) {
+            $instance = $this->addInstance($instanceVars, $instanceErrors);
+            if (!$instance) {
                 error_log(sprintf(
                     '[API Key Wildcard] Failed to auto-create instance: %s',
                     json_encode($instanceErrors)
@@ -142,6 +149,9 @@ class ApiKeyWildcardPlugin extends Plugin
 
             error_log('[API Key Wildcard] Auto-created singleton instance');
         }
+
+        // The version belongs in the instance config that bootstrap() reads
+        $this->getConfig($instance);
 
         $pluginInfo = include(__DIR__ . '/plugin.php');
 

@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - After the update the plugin removes what older versions left behind: `api/wildcard.php` (only the plugin's own copy) and the blocks the plugin added to `api/.htaccess`. A failed step is retried and logged (#2)
 - Enabling the plugin on PHP 8 no longer fails with an undefined `PREG_OFFSET_MATCH` constant, because the `.htaccess` editing is gone (#2)
+- Only one instance of the plugin can be added: it now tells osTicket through `isMultiInstance()`, which osTicket asks, instead of `isSingleton()`, which it never asked (#7)
+- Enabling the plugin stores the installed version in the config of its instance, where the plugin reads it, so the first request after installing no longer runs the update a second time (#7)
 
 ## [2.0.1] - 2025-12-16
 

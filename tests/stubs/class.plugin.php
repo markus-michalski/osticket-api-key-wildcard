@@ -1,27 +1,111 @@
 <?php
-// Stand-ins for the parts of osTicket the routing test touches
+// Stand-ins for the parts of osTicket the tests touch
 class Plugin
 {
+    var $config;
+
+    /** @var PluginInstance[] */
+    public $instances = [];
+
+    /** @var array|null Errors addInstance() reports instead of creating one */
+    public $addInstanceErrors;
+
+    // Like osTicket: cached, replaced by an instance's config when one is given
+    function getConfig($instance = null)
+    {
+        if (!isset($this->config) || $instance) {
+            $this->config = $instance ? $instance->getConfig() : new PluginConfig(null);
+        }
+        return $this->config;
+    }
+
+    function getName()
+    {
+        return 'API Key Wildcard Support';
+    }
+
+    function isMultiInstance()
+    {
+        return true;
+    }
+
+    function getNumInstances()
+    {
+        return count($this->instances);
+    }
+
+    function getInstances()
+    {
+        return $this->instances;
+    }
+
+    function addInstance($vars, &$errors)
+    {
+        if ($this->addInstanceErrors) {
+            $errors = $this->addInstanceErrors;
+            return false;
+        }
+        $instance = new PluginInstance(count($this->instances) + 1, $vars);
+        $this->instances[] = $instance;
+        // Like osTicket: the temporary config is dropped
+        $this->config = null;
+        return $instance;
+    }
+}
+
+class PluginInstance
+{
+    public $id;
+    public $vars;
     private $config;
+
+    function __construct($id, $vars)
+    {
+        $this->id = $id;
+        $this->vars = $vars;
+    }
 
     function getConfig()
     {
-        return $this->config ?: ($this->config = new PluginConfig());
+        if (!$this->config) {
+            $this->config = new PluginConfig('plugin.1.instance.' . $this->id);
+            $this->config->setInstance($this);
+        }
+        return $this->config;
     }
 }
 
 class PluginConfig
 {
-    public $values = [];
+    /** @var array Stored values by namespace, like osTicket's config table */
+    public static $store = [];
+
+    public $namespace;
+    private $instance;
+
+    function __construct($namespace = null)
+    {
+        $this->namespace = $namespace;
+    }
 
     function get($key)
     {
-        return $this->values[$key] ?? null;
+        return self::$store[(string) $this->namespace][$key] ?? null;
     }
 
     function set($key, $value)
     {
-        $this->values[$key] = $value;
+        self::$store[(string) $this->namespace][$key] = $value;
+    }
+
+    function getInstance()
+    {
+        return $this->instance;
+    }
+
+    function setInstance($instance)
+    {
+        $this->instance = $instance;
     }
 }
 
