@@ -76,8 +76,9 @@ function __($text)
 
 define('API_KEY_TABLE', 'ost_api_key');
 
-/** @var string[] Every SQL statement sent through db_query() */
-$queries = [];
+// Every SQL statement sent through db_query(). Set through $GLOBALS: the
+// tests load this file from inside a method
+$GLOBALS['queries'] = [];
 
 // Like osTicket: escaped and wrapped in single quotes
 function db_input($value)

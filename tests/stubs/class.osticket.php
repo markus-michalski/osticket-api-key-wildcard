@@ -38,4 +38,5 @@ class OsTicketStub
     }
 }
 
-$ost = new OsTicketStub();
+// Set through $GLOBALS: the tests load this file from inside a method
+$GLOBALS['ost'] = new OsTicketStub();

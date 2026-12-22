@@ -1,80 +1,93 @@
 <?php
-require __DIR__ . '/bootstrap.php';
-define('INCLUDE_DIR', __DIR__ . '/stubs/');
-define('ROOT_DIR', tmpdir() . '/');
-require __DIR__ . '/stubs/class.osticket.php';
-require __DIR__ . '/../class.ApiKeyWildcard.php';
-require __DIR__ . '/../api.wildcard.inc.php';
-
-$version = (include __DIR__ . '/../plugin.php')['version'];
-
-// PHP notices and warnings count as failures
-$phpErrors = [];
-set_error_handler(function ($errno, $errstr) use (&$phpErrors) {
-    $phpErrors[] = $errstr;
-    return true;
-});
-
-API::$rows = [
-    1 => ['apikey' => 'WILD', 'ipaddr' => '0.0.0.0', 'isactive' => 1],
-    2 => ['apikey' => 'EXACT', 'ipaddr' => '203.0.113.7', 'isactive' => 1],
-];
 
 /**
- * One API request: osTicket bootstraps the plugin with the config of its
- * enabled instance side-loaded, then drops that config again
- * (PluginManager::bootstrap()). Returns the stored system log entries.
+ * Setting "Log Wildcard API Access" and the system log entry (#5). PHP
+ * notices and warnings fail a test (phpunit.xml.dist).
  *
- * @param string|null $setting Stored value of "Log Wildcard API Access",
- *     null when the row was never written
+ * @runTestsInSeparateProcesses
+ * @preserveGlobalState disabled
  */
-function request($setting, $apiKey = 'WILD', $remoteAddr = '198.51.100.1')
+class AccessLogTest extends PluginTestCase
 {
-    global $ost, $version;
-
-    $rows = ['installed_version' => $version];
-    if ($setting !== null) {
-        $rows['log_wildcard_access'] = $setting;
+    protected function setUp(): void
+    {
+        $this->loadPlugin();
+        API::$rows = [
+            1 => ['apikey' => 'WILD', 'ipaddr' => '0.0.0.0', 'isactive' => 1],
+            2 => ['apikey' => 'EXACT', 'ipaddr' => '203.0.113.7', 'isactive' => 1],
+        ];
     }
-    PluginConfig::$store = ['plugin.1.instance.1' => $rows];
 
-    $plugin = new ApiKeyWildcardPlugin();
-    $instance = new PluginInstance(1, []);
-    $instance->enabled = true;
-    $plugin->instances[] = $instance;
-    $plugin->getConfig($instance);
-    $plugin->bootstrap();
-    $plugin->config = null;
+    /**
+     * One API request: osTicket bootstraps the plugin with the config of its
+     * enabled instance side-loaded, then drops that config again
+     * (PluginManager::bootstrap()). Returns the stored system log entries.
+     *
+     * @param string|null $setting Stored value of "Log Wildcard API Access",
+     *     null when the row was never written
+     * @return array<int, array{0: int, 1: string, 2: string, 3: bool}>
+     */
+    private function request(?string $setting, string $apiKey = 'WILD', string $remoteAddr = '198.51.100.1'): array
+    {
+        $rows = ['installed_version' => $this->version()];
+        if ($setting !== null) {
+            $rows['log_wildcard_access'] = $setting;
+        }
+        PluginConfig::$store = ['plugin.1.instance.1' => $rows];
 
-    $ost->log = [];
-    ApiController::$apiKey = $apiKey;
-    ApiController::$remoteAddr = $remoteAddr;
-    (new WildcardRouteTicketApiController())->requireApiKey();
+        $plugin = new ApiKeyWildcardPlugin();
+        $instance = new PluginInstance(1, []);
+        $instance->enabled = true;
+        $plugin->instances[] = $instance;
+        $plugin->getConfig($instance);
+        $plugin->bootstrap();
+        $plugin->config = null;
 
-    return $ost->log;
+        $GLOBALS['ost']->log = [];
+        ApiController::$apiKey = $apiKey;
+        ApiController::$remoteAddr = $remoteAddr;
+        (new WildcardRouteTicketApiController())->requireApiKey();
+
+        return $GLOBALS['ost']->log;
+    }
+
+    public function testSettingOn(): void
+    {
+        $log = $this->request('1');
+        $this->assertCount(1, $log, 'entry stored with the default system log level');
+        $this->assertSame('Wildcard API Key Used', $log[0][1], 'entry title');
+        $this->assertStringContainsString('from 198.51.100.1', $log[0][2], 'entry names the source address');
+        $this->assertFalse($log[0][3], 'no alert e-mail');
+    }
+
+    public function testSourceAddressIsEscaped(): void
+    {
+        $log = $this->request('1', 'WILD', '<script>x</script>');
+        $this->assertCount(1, $log);
+        $this->assertStringNotContainsString('<script', $log[0][2]);
+    }
+
+    public function testSettingOff(): void
+    {
+        $this->assertSame([], $this->request('0'), 'setting off: no entry');
+        $this->assertSame([], $this->request(''), 'setting saved empty by older versions: off, no entry');
+    }
+
+    public function testSettingNeverStoredIsOn(): void
+    {
+        $this->assertCount(1, $this->request(null));
+    }
+
+    public function testKeyWithItsOwnAddressIsNotLogged(): void
+    {
+        $this->assertSame([], $this->request('1', 'EXACT', '203.0.113.7'));
+    }
+
+    /** The instance config of the latest bootstrap counts, not one cached before */
+    public function testChangedSettingTakesEffectOnTheNextRequest(): void
+    {
+        $this->request('1');
+        $this->assertSame([], $this->request('0'), 'switched off');
+        $this->assertCount(1, $this->request('1'), 'switched on again');
+    }
 }
-
-$log = request('1');
-check(count($log) === 1, 'setting on: entry stored with the default system log level');
-check(($log[0][1] ?? '') === 'Wildcard API Key Used', 'setting on: entry title');
-check(strpos($log[0][2] ?? '', 'from 198.51.100.1') !== false, 'setting on: entry names the source address');
-
-check(($log[0][3] ?? null) === false, 'setting on: no alert e-mail');
-
-$log = request('1', 'WILD', '<script>x</script>');
-check(count($log) === 1 && strpos($log[0][2], '<script') === false, 'source address is escaped in the entry');
-
-check(request('0') === [], 'setting off: no entry');
-check(request('') === [], 'setting saved empty by older versions: off, no entry');
-check(count(request(null)) === 1, 'setting never stored: its default, on');
-check(request('1', 'EXACT', '203.0.113.7') === [], 'key with its own address: no entry');
-
-// The instance config of the latest bootstrap counts, not one cached before
-request('1');
-check(request('0') === [], 'switching it off takes effect on the next request');
-check(count(request('1')) === 1, 'switching it on again takes effect on the next request');
-
-check($phpErrors === [], 'no PHP notice or warning');
-
-restore_error_handler();
-finish();

@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the commit SHAs the workflows pin the actions to up to date
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # Development tools only; composer.json keeps them installable on PHP 7.4
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: monthly

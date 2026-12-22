@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `api/` not writable for PHP: delete `api/wildcard.php` and the plugin's rules in `api/.htaccess` by hand
   - Plugin or instance inactive: the old files are removed only once it is active again
 - The wildcard endpoint answers every refused key with osTicket's own message, `API key not found/active or source IP not authorized` (#10)
+- The plugin list in the admin panel names Markus Michalski as author instead of "osTicket Community" (#13)
+- The description of "Log Wildcard API Access" says what is logged: a warning for every request with a wildcard key, also for requests of the API Endpoints plugin (#13)
 
 ### Removed
 - `wildcard.php`, `PluginInstaller`, `HtaccessManager` and the sample `.htaccess` (#2)
@@ -38,58 +40,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.1] - 2025-12-16
 
 ### Fixed
-- set installed_version in enable() method
+- Installing the plugin stores the installed version
 
 ## [2.0.0] - 2025-12-16
 
-### Changed
-- added zip-files to gitignore, deleted zip files
-- refactor!: modular architecture with security fixes
-- Auto-sync from Markus-PC
-- Auto-sync from RTY-9618531788
-
-## [1.1.0] - 2025-12-16
-
 ### Security
-- Fixed XSS vulnerability in wildcard access logging (sanitize remote IP with Format::sanitize + Format::htmlchars)
-
-### Added
-- New PluginInstaller class for file operations (SRP)
-- New HtaccessManager class for .htaccess modifications (SRP)
-- New PluginConstants class to eliminate magic strings
-
-### Changed
-- Refactored main plugin class into modular components
-- Eliminated ~100 lines of code duplication between enable() and performUpdate()
-- Use __DIR__ constant instead of hardcoded plugin paths
-- Config option log_wildcard_access is now properly respected
-- Version bump to 1.1.0
-
-### Fixed
-- disable() now properly removes ALL .htaccess modifications (including MultiViews directive)
-- Error handling improved (no more @ error suppression operator)
+- The source address in the "Wildcard API Key Used" log entry is escaped before it is stored, so it cannot inject HTML into the admin panel's log view
 
 ## [1.0.2] - 2025-11-08
 
-### Changed
-- added CC project instructions
-
 ### Fixed
-- replace VisibilityConstraint with disabled field for installed_version
-- Remove README-de.md check from CI
+- The installed version is shown as a read-only field in the plugin settings
 
 ## [1.0.1] - 2025-11-05
 
-### Changed
-- Add CI and License badges to README
-- Add GitHub Actions CI workflow
-- Add release configuration files
+No user-visible changes.
+
 ## [1.0.0] - 2025-11-05
 
 ### Added
 - Initial release of API Key Wildcard Plugin
-
-### Changed
-- Reset CHANGELOG for fresh 1.0.0 release
-- Revise support and contributing sections in README
-- Update links for documentation in README.md
