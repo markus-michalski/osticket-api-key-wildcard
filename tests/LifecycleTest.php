@@ -96,9 +96,11 @@ class LifecycleTest extends PluginTestCase
     public function testEnableAgainReusesTheInstance(): void
     {
         $again = $this->reload($this->installed());
+        $this->store('installed_version', '');
         $this->assertTrue($again->enable(), 'reports success');
         $this->assertSame(1, $again->getNumInstances(), 'existing instance reused');
-        $this->assertFalse(isset(PluginConfig::$store['']['installed_version']), 'version stored in its config');
+        $this->assertSame($this->version(), $this->stored('installed_version'), 'version stored in its config');
+        $this->assertFalse(isset(PluginConfig::$store['']['installed_version']), 'version not stored without a namespace');
     }
 
     public function testInstanceNotCreated(): void

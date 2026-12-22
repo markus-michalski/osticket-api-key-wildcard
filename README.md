@@ -17,7 +17,7 @@ The plugin adds a second ticket API endpoint to osTicket, `/api/wildcard/tickets
 
 - **osTicket**: 1.18.0–1.18.5
 - **PHP**: 7.4, 8.0, 8.1, 8.2 or 8.3
-- **Web server**: requests below `/api/` must reach osTicket's `api/http.php`, as osTicket's own API needs. On Apache, the `api/.htaccess` shipped with osTicket does this; on NGINX, the rewrite you use for osTicket's API covers the wildcard endpoint too. The plugin changes no web server configuration.
+- **Web server**: requests below `/api/wildcard/` must reach osTicket's `api/http.php`. On Apache, the `api/.htaccess` shipped with osTicket does this. On NGINX, check that the `location` or rewrite that passes the API to `api/http.php` also matches `/api/wildcard/`; one limited to paths such as `^/api/(?:tickets|tasks)` does not. The plugin changes no web server configuration.
 
 ## Installation
 

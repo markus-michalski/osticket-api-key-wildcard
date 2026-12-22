@@ -46,6 +46,7 @@ class RoutingTest extends PluginTestCase
         $this->assertSame('core key check', (new WildcardRouteTicketApiController())->requireApiKey(), 'core key check applies while the plugin is not running');
         $this->assertFalse(class_exists('WildcardTicketApiController', false), 'class name of the old api/wildcard.php stays free');
         $this->assertFalse(ApiKeyWildcardPlugin::isRunning());
+        $this->assertSame('URL not supported', $this->resolve('/wildcard/tickets.json'), 'no wildcard route before bootstrap');
     }
 
     public function testWildcardRoutes(): void
