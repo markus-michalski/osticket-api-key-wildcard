@@ -62,6 +62,8 @@ trait WildcardKeyCheck {
 
     /**
      * API key check that accepts wildcard keys (0.0.0.0) from any address.
+     *
+     * @return mixed The API key, or what osTicket's check or exerr() returns
      */
     function requireApiKey() {
         // Wildcard keys count only while the plugin and its instance are

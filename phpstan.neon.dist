@@ -1,0 +1,22 @@
+parameters:
+    level: 9
+    phpVersion:
+        min: 70400
+        max: 80399
+    paths:
+        - plugin.php
+        - class.ApiKeyWildcard.php
+        - class.PluginConstants.php
+        - class.LegacyCleanup.php
+        - api.wildcard.inc.php
+    # osTicket is not a Composer package: its classes and functions are
+    # known from the test stubs, which follow the core signatures the
+    # plugin uses
+    scanFiles:
+        - tests/stubs/class.plugin.php
+        - tests/stubs/class.api.php
+        - tests/stubs/api.tickets.php
+        - tests/stubs/class.format.php
+        - tests/stubs/class.osticket.php
+    bootstrapFiles:
+        - tests/phpstan-constants.php

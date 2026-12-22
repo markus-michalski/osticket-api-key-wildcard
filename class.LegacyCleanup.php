@@ -25,7 +25,7 @@ class LegacyCleanup
     /**
      * Remove all leftovers.
      *
-     * @return array List of errors (empty if nothing failed)
+     * @return string[] List of errors (empty if nothing failed)
      */
     public function run(): array
     {
@@ -42,6 +42,8 @@ class LegacyCleanup
     /**
      * A rewrite rule to wildcard.php that differs from the known blocks is
      * not edited, only reported.
+     *
+     * @return string[]
      */
     private function findRemainingRule(): array
     {
@@ -64,6 +66,8 @@ class LegacyCleanup
 
     /**
      * Delete api/wildcard.php if it is the copy installed by this plugin.
+     *
+     * @return string[]
      */
     private function removeEndpointFile(): array
     {
@@ -99,6 +103,8 @@ class LegacyCleanup
 
     /**
      * Remove the blocks the plugin added to api/.htaccess.
+     *
+     * @return string[]
      */
     private function cleanHtaccess(): array
     {
@@ -153,6 +159,9 @@ class LegacyCleanup
     public function removeWildcardRule(string $content): string
     {
         $lines = preg_split('/(?<=\n)/', $content);
+        if ($lines === false) {
+            return $content;
+        }
         $ruleIndex = null;
         foreach ($lines as $i => $line) {
             if (preg_match('/^\s*RewriteRule\s+\^wildcard\/\(\.\*\)\$\s+wildcard\.php\/\$1\s+\[L\]\s*$/', $line)) {

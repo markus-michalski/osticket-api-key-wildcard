@@ -24,20 +24,24 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
           coverage: none
+          tools: composer:v2
+
+      - name: Install development tools
+        run: composer install --no-progress --no-interaction --prefer-dist
 
       - name: PHP Syntax Check
         run: |
           echo "Checking PHP syntax for all .php files..."
-          find . -name "*.php" -print0 | while IFS= read -r -d '' file; do
+          find . -name "*.php" -not -path "./vendor/*" -print0 | while IFS= read -r -d '' file; do
             echo "Checking: $file"
             php -l "$file"
           done
 
       - name: Tests
-        run: |
-          for test in tests/*Test.php; do
-            php "$test" || exit 1
-          done
+        run: vendor/bin/phpunit
+
+      - name: Static Analysis
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
 
       - name: Verify Required Files
         run: |
@@ -63,12 +67,12 @@ jobs:
         run: |
           echo "Basic security checks..."
           # Check for eval() usage (potential security risk)
-          if grep -r "eval(" --include="*.php" .; then
+          if grep -r "eval(" --include="*.php" --exclude-dir=vendor .; then
             echo "Warning: eval() found in code"
             exit 1
           fi
           # Check for base64_decode (often used in malware)
-          if grep -r "base64_decode" --include="*.php" .; then
+          if grep -r "base64_decode" --include="*.php" --exclude-dir=vendor .; then
             echo "Warning: base64_decode found - review carefully"
             exit 1
           fi

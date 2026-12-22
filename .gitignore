@@ -1,3 +1,6 @@
 # Claude Code project instructions
 CLAUDE.md
 *.zip
+
+# Development tools (composer install)
+/vendor/

@@ -25,6 +25,7 @@ require_once __DIR__ . '/class.LegacyCleanup.php';
  */
 class ApiKeyWildcardPlugin extends Plugin
 {
+    /** @var string */
     var $config_class = 'ApiKeyWildcardConfig';
 
     /** @var bool bootstrap() ran in this request: plugin and instance are active */
@@ -43,6 +44,8 @@ class ApiKeyWildcardPlugin extends Plugin
     /**
      * Only one instance of this plugin is needed: multiple instances would
      * all do the same thing. osTicket asks this before it adds an instance.
+     *
+     * @return bool
      */
     function isMultiInstance()
     {
@@ -74,6 +77,8 @@ class ApiKeyWildcardPlugin extends Plugin
     /**
      * Bootstrap the plugin.
      * Registers the wildcard routes and runs the update check.
+     *
+     * @return void
      */
     function bootstrap()
     {
@@ -101,6 +106,7 @@ class ApiKeyWildcardPlugin extends Plugin
      * the dispatcher.
      *
      * @param Dispatcher $dispatcher osTicket's API dispatcher
+     * @return void
      */
     function registerRoutes($dispatcher)
     {
@@ -121,6 +127,7 @@ class ApiKeyWildcardPlugin extends Plugin
      * wildcard requests, after all plugins are bootstrapped.
      *
      * @param string $path Path below /api/wildcard, with leading slash
+     * @return mixed What the matched route returns
      */
     private function dispatchWildcard($path)
     {
@@ -246,6 +253,10 @@ class ApiKeyWildcardPlugin extends Plugin
      * Log failed update steps. Throttled to once per hour for the retries
      * on every request until the update succeeds. The throttle time is kept
      * in the config table, so it cannot hold while that table is unwritable.
+     *
+     * @param string[] $errors
+     * @param bool $throttle
+     * @return void
      */
     private function logUpdateErrors(array $errors, $throttle)
     {
@@ -271,6 +282,9 @@ class ApiKeyWildcardPlugin extends Plugin
  */
 class ApiKeyWildcardConfig extends PluginConfig
 {
+    /**
+     * @return array<string, FormField>
+     */
     function getOptions()
     {
         return [
