@@ -59,6 +59,8 @@ ln -s /path/to/osticket-plugins/api-key-wildcard \
 
 The wildcard endpoint is available as soon as the plugin and its instance are enabled.
 
+osTicket shows no message when the plugin's setup fails. Look in the PHP error log of your web server for lines starting with `[API Key Wildcard]`.
+
 ### 3. Create API Key
 
 1. **Admin Panel** → **Manage** → **API Keys**

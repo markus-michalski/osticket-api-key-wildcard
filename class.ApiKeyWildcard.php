@@ -119,8 +119,13 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
-     * Called when plugin is enabled.
+     * Called when plugin is installed.
      * Creates the singleton instance and removes leftovers of older versions.
+     *
+     * osTicket ignores the return value and shows no message, so every
+     * error goes to the PHP error log.
+     *
+     * @return bool Whether instance and cleanup succeeded
      */
     function enable()
     {
@@ -140,14 +145,14 @@ class ApiKeyWildcardPlugin extends Plugin
 
             $instance = $this->addInstance($instanceVars, $instanceErrors);
             if (!$instance) {
-                error_log(sprintf(
-                    '[API Key Wildcard] Failed to auto-create instance: %s',
+                error_log(PluginConstants::LOG_PREFIX . sprintf(
+                    'Failed to auto-create instance: %s',
                     json_encode($instanceErrors)
                 ));
-                return $instanceErrors;
+                return false;
             }
 
-            error_log('[API Key Wildcard] Auto-created singleton instance');
+            error_log(PluginConstants::LOG_PREFIX . 'Auto-created singleton instance');
         }
 
         // The version belongs in the instance config that bootstrap() reads
@@ -155,7 +160,7 @@ class ApiKeyWildcardPlugin extends Plugin
 
         $pluginInfo = include(__DIR__ . '/plugin.php');
 
-        return $this->performUpdate(null, $pluginInfo['version']);
+        return $this->performUpdate(null, $pluginInfo['version'], false);
     }
 
     /**
@@ -165,46 +170,48 @@ class ApiKeyWildcardPlugin extends Plugin
      *
      * @param string|null $fromVersion Previously installed version
      * @param string $toVersion New version from plugin.php
-     * @return bool|array True on success, array of errors on failure
+     * @param bool $throttleLog Log failed steps at most once per hour, for
+     *     the retries on every request
+     * @return bool Whether the cleanup succeeded; failed steps are logged
      */
-    function performUpdate($fromVersion, $toVersion)
+    function performUpdate($fromVersion, $toVersion, $throttleLog = true)
     {
         $errors = (new LegacyCleanup(ROOT_DIR . 'api'))->run();
 
         if ($errors) {
-            $this->logCleanupErrors($errors);
-            return $errors;
+            $this->logCleanupErrors($errors, $throttleLog);
+            return false;
         }
 
         $this->getConfig()->set('installed_version', $toVersion);
 
         if ($fromVersion) {
-            error_log(sprintf(
-                'API Key Wildcard Plugin: Updated from v%s to v%s',
+            error_log(PluginConstants::LOG_PREFIX . sprintf(
+                'Updated from v%s to v%s',
                 $fromVersion,
                 $toVersion
             ));
         } else {
-            error_log(sprintf('API Key Wildcard Plugin: Installed v%s', $toVersion));
+            error_log(PluginConstants::LOG_PREFIX . sprintf('Installed v%s', $toVersion));
         }
 
         return true;
     }
 
     /**
-     * Log failed cleanup steps, at most once per hour: the cleanup is retried
-     * on every request until it succeeds.
+     * Log failed cleanup steps. Throttled to once per hour for the retries
+     * on every request until the cleanup succeeds.
      */
-    private function logCleanupErrors(array $errors)
+    private function logCleanupErrors(array $errors, $throttle)
     {
         $config = $this->getConfig();
-        if (time() - (int) $config->get('cleanup_logged_at') < 3600) {
+        if ($throttle && time() - (int) $config->get('cleanup_logged_at') < 3600) {
             return;
         }
         $config->set('cleanup_logged_at', time());
 
         foreach ($errors as $error) {
-            error_log('[API Key Wildcard] ' . $error);
+            error_log(PluginConstants::LOG_PREFIX . $error);
         }
     }
 }

@@ -38,7 +38,29 @@ check(!isset(PluginConfig::$store['']['installed_version']),'version not stored 
 nextRequest($plugin);
 check(logged('Installed v') === 1, 'no second update run after a fresh install');
 
-$plugin->enable();
+check($plugin->enable() === true, 'enable() again: reports success');
 check($plugin->getNumInstances() === 1, 'enable() again: existing instance reused');
+
+// Errors of enable() end up in the PHP error log (#6)
+PluginConfig::$store = [];
+$plugin = new ApiKeyWildcardPlugin();
+$plugin->addInstanceErrors = ['name' => 'Name already in use'];
+check($plugin->enable() === false, 'instance not created: enable() reports failure');
+check(logged('[API Key Wildcard] Failed to auto-create instance: {"name":"Name already in use"}') === 1, 'instance not created: reason logged');
+check(!isset(PluginConfig::$store['']['installed_version']), 'instance not created: no version stored');
+
+PluginConfig::$store = [];
+mkdir(ROOT_DIR . 'api');
+$htaccess = ROOT_DIR . 'api/.htaccess';
+file_put_contents($htaccess, "RewriteRule ^wildcard/(.*)$ wildcard.php/\$1 [L,QSA]\n");
+$plugin = new ApiKeyWildcardPlugin();
+$plugin->enable();
+$plugin->instances[0]->getConfig()->set('cleanup_logged_at', time());
+check($plugin->enable() === false, 'failed cleanup: enable() reports failure');
+check(logged('[API Key Wildcard] Please remove the remaining rewrite rule') === 2, 'failed cleanup: logged on every enable()');
+check($plugin->instances[0]->getConfig()->get('installed_version') === null, 'failed cleanup: no version stored');
+unlink($htaccess);
+
+check(logged('[API Key Wildcard] Installed v' . $version) >= 1, 'log lines share one prefix');
 
 finish();
