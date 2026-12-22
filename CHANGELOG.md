@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - NGINX: remove a `location` or rewrite that points to `api/wildcard.php` and make sure requests below `/api/` reach `http.php`
   - `api/` not writable for PHP: delete `api/wildcard.php` and the plugin's rules in `api/.htaccess` by hand
   - Plugin or instance inactive: the old files are removed only once it is active again
+- The wildcard endpoint answers every refused key with osTicket's own message, `API key not found/active or source IP not authorized` (#10)
 
 ### Removed
 - `wildcard.php`, `PluginInstaller`, `HtaccessManager` and the sample `.htaccess` (#2)
@@ -29,7 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Every error while installing the plugin is written to the PHP error log, also when the same cleanup error was logged less than an hour ago. All log lines start with `[API Key Wildcard]`; the README says where to look (#6)
 - From this version on, a later downgrade to this or a newer version also runs the update check, so cleanup and stored version follow any version change. Going back to 2.0.x needs uninstalling and installing the plugin again (#8)
 - A failure to store the installed version is written to the PHP error log (#6)
-- Installing the plugin stores "Log Wildcard API Access" as on, its default; an install from the admin panel could save it as off. Existing installs keep their stored value, so check the setting after the update. The setting itself has no effect yet (#5, #7)
+- The key check of the wildcard endpoint works with MySQL's `sql_mode=ANSI_QUOTES` and no longer raises a PHP warning for an unknown key. It looks the key up once and checks the source address once. The global function `wildcard_getIdByKey($key, $ip)` is replaced by `wildcard_findKeyId($key)`, which does not check the address; `WildcardApiController` stays for the API Endpoints plugin (#10)
+- Installing the plugin stores "Log Wildcard API Access" as on, its default; an install from the admin panel could save it as off. Existing installs keep their stored value, so check the setting after the update (#5, #7)
+- The setting "Log Wildcard API Access" takes effect: switched off, requests with a wildcard key are no longer logged. Before, the plugin never found its own settings and always logged (#5)
+- The log entry "Wildcard API Key Used" is a warning now and is stored in the system log (Admin Panel → Dashboard → System Logs) with osTicket's default log level; as a debug entry it needed log level Debug. It sends no alert e-mail. Every request with a wildcard key adds one entry, also requests of the API Endpoints plugin; switch the setting off if you do not want them. If several instances exist, the setting of the last enabled one counts, so delete the others (#5)
 
 ## [2.0.1] - 2025-12-16
 

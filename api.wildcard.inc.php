@@ -2,9 +2,10 @@
 /**
  * Wildcard API Include
  *
- * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the route
- * the plugin registers on osTicket's API dispatcher, only when a request
- * below /api/wildcard/ arrives.
+ * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the plugin's
+ * route when a request below /api/wildcard/ arrives, and by the API
+ * Endpoints plugin (osticket-api-endpoints) for its own routes. Keep the
+ * file name and path.
  *
  * SECURITY WARNING: Only use in development environments!
  */
@@ -19,60 +20,48 @@ require_once INCLUDE_DIR . 'class.format.php';
 require_once __DIR__ . '/class.PluginConstants.php';
 
 /**
- * Get plugin configuration setting
+ * Id of the API key, whatever its IP address. osTicket keeps API keys
+ * unique, so the address is checked once, by wildcard_isAuthorized().
  *
- * @param string $key Configuration key
- * @return mixed Configuration value or null
+ * @param string $key Key sent in the X-API-Key header
+ * @return int|null Id of the key, null if there is none
  */
-function wildcard_getPluginConfig($key)
+function wildcard_findKeyId($key)
 {
-    // Find the plugin instance
-    $pluginId = 'com.github.osticket:api-key-wildcard';
-    $plugin = PluginManager::lookup($pluginId);
+    $id = null;
+    $sql = 'SELECT id FROM ' . API_KEY_TABLE . ' WHERE apikey=' . db_input($key);
 
-    if ($plugin && $plugin->isActive()) {
-        $config = $plugin->getConfig();
-        if ($config) {
-            return $config->get($key);
-        }
-    }
-
-    // Default values if plugin not found
-    $defaults = [
-        'log_wildcard_access' => true
-    ];
-
-    return $defaults[$key] ?? null;
-}
-
-/**
- * Wildcard-aware API key lookup
- * 
- * This function wraps the standard API::getIdByKey() with wildcard support
- */
-function wildcard_getIdByKey($key, $ip='') {
-    $sql='SELECT id FROM '.API_KEY_TABLE.' WHERE apikey='.db_input($key);
-    
-    // WILDCARD SUPPORT: Allow either exact IP match OR wildcard (0.0.0.0)
-    if ($ip) {
-        $sql .= ' AND (ipaddr=' . db_input($ip) . ' OR ipaddr="' . PluginConstants::WILDCARD_IP . '")';
-    }
-
-    if(($res=db_query($sql)) && db_num_rows($res))
+    if (($res = db_query($sql)) && db_num_rows($res)) {
         list($id) = db_fetch_row($res);
+    }
 
     return $id;
 }
 
 /**
- * Extended ApiController with wildcard support
- * 
- * This extends the core ApiController to support 0.0.0.0 as wildcard IP
+ * Whether a key with this IP address may be used from the remote address:
+ * a wildcard key (0.0.0.0) from anywhere, any other key only from its own
+ * address.
+ *
+ * @param string $keyIp IP address stored with the API key
+ * @param string $remoteIp Address the request comes from
  */
-class WildcardApiController extends ApiController {
-    
+function wildcard_isAuthorized($keyIp, $remoteIp): bool
+{
+    if ($keyIp === PluginConstants::WILDCARD_IP) {
+        return true;
+    }
+
+    return $remoteIp !== '' && $keyIp === $remoteIp;
+}
+
+/**
+ * The API key check with wildcard support, for any osTicket API controller.
+ */
+trait WildcardKeyCheck {
+
     /**
-     * Require API key with wildcard support
+     * API key check that accepts wildcard keys (0.0.0.0) from any address.
      */
     function requireApiKey() {
         // Wildcard keys count only while the plugin and its instance are
@@ -80,51 +69,46 @@ class WildcardApiController extends ApiController {
         if (!class_exists('ApiKeyWildcardPlugin', false) || !ApiKeyWildcardPlugin::isRunning())
             return parent::requireApiKey();
 
-        // Get API key from header
-        if (!($api_key=$this->getApiKey()))
+        if (!($apiKey = $this->getApiKey()))
             return $this->exerr(401, __('Valid API key required'));
-        
-        // Use our wildcard-aware lookup
-        $key_id = wildcard_getIdByKey($api_key, $this->getRemoteAddr());
-        
-        if (!$key_id) {
-            return $this->exerr(401, __('API key not found or IP not authorized'));
-        }
-        
-        // Load the API key object
-        $key = API::lookup($key_id);
-        
-        if (!$key || !$key->isActive()) {
-            return $this->exerr(401, __('API key not active'));
-        }
-        
-        // Check IP - allow wildcard (0.0.0.0) as catch-all
-        $keyIp = $key->getIPAddr();
+
         $remoteIp = $this->getRemoteAddr();
+        $key = API::lookup(wildcard_findKeyId($apiKey));
 
-        if ($keyIp !== PluginConstants::WILDCARD_IP && $keyIp !== $remoteIp) {
-            return $this->exerr(401, __('Source IP not authorized'));
+        // One message for every refusal, the same as osTicket's
+        if (!$key || !$key->isActive() || !wildcard_isAuthorized($key->getIPAddr(), $remoteIp))
+            return $this->exerr(401, __('API key not found/active or source IP not authorized'));
+
+        // Log wildcard usage for security auditing, as set in the instance.
+        // A warning is stored with osTicket's default log level (Warning);
+        // a debug entry would need log level Debug. No alert e-mail.
+        if ($key->getIPAddr() === PluginConstants::WILDCARD_IP
+                && ApiKeyWildcardPlugin::logsWildcardAccess()) {
+            global $ost;
+            // Sanitize remote IP to prevent XSS in admin logs
+            $safeRemoteIp = Format::htmlchars(Format::sanitize($remoteIp));
+            $ost->logWarning(
+                'Wildcard API Key Used',
+                sprintf('API key with wildcard IP (%s) was used from %s',
+                    PluginConstants::WILDCARD_IP,
+                    $safeRemoteIp
+                ),
+                false
+            );
         }
 
-        // Log wildcard usage for security auditing (respects plugin config)
-        if ($keyIp === PluginConstants::WILDCARD_IP) {
-            // Check if logging is enabled in plugin config
-            if (wildcard_getPluginConfig('log_wildcard_access')) {
-                global $ost;
-                // Sanitize remote IP to prevent XSS in admin logs
-                $safeRemoteIp = Format::htmlchars(Format::sanitize($remoteIp));
-                $ost->logDebug(
-                    'Wildcard API Key Used',
-                    sprintf('API key with wildcard IP (%s) was used from %s',
-                        PluginConstants::WILDCARD_IP,
-                        $safeRemoteIp
-                    )
-                );
-            }
-        }
-        
         return $key;
     }
+}
+
+/**
+ * Public entry point to the wildcard key check: the API Endpoints plugin
+ * (osticket-api-endpoints) creates it for its own routes, and so does
+ * api/wildcard.php of versions up to 2.0.1 until that file is removed. Keep
+ * the class name and requireApiKey().
+ */
+class WildcardApiController extends ApiController {
+    use WildcardKeyCheck;
 }
 
 /**
@@ -134,8 +118,5 @@ class WildcardApiController extends ApiController {
  * versions up to 2.0.1 loads this file and declares that class itself.
  */
 class WildcardRouteTicketApiController extends TicketApiController {
-    function requireApiKey() {
-        $validator = new WildcardApiController();
-        return $validator->requireApiKey();
-    }
+    use WildcardKeyCheck;
 }

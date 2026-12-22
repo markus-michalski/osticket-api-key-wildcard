@@ -34,6 +34,13 @@ class ApiKeyWildcardPlugin extends Plugin
     private static $forwarding = false;
 
     /**
+     * @var PluginConfig|null Config of the bootstrapped instance. osTicket
+     *     drops the plugin's side-loaded config right after bootstrap(), so
+     *     it is kept here for the requests that follow.
+     */
+    private static $instanceConfig;
+
+    /**
      * Only one instance of this plugin is needed: multiple instances would
      * all do the same thing. osTicket asks this before it adds an instance.
      */
@@ -52,6 +59,19 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
+     * Setting "Log Wildcard API Access" of the bootstrapped instance. A value
+     * that was never stored counts as its default, on. With several enabled
+     * instances (added by versions up to 2.0.1) the last bootstrapped one
+     * counts.
+     */
+    static function logsWildcardAccess(): bool
+    {
+        $value = self::$instanceConfig ? self::$instanceConfig->get('log_wildcard_access') : null;
+
+        return $value === null ? true : (bool) $value;
+    }
+
+    /**
      * Bootstrap the plugin.
      * Registers the wildcard routes and runs the update check.
      */
@@ -61,6 +81,7 @@ class ApiKeyWildcardPlugin extends Plugin
             Signal::connect('api', [$this, 'registerRoutes'], 'Dispatcher');
             self::$running = true;
         }
+        self::$instanceConfig = $this->getConfig();
 
         // Get current plugin version from plugin.php file
         $pluginInfo = include(__DIR__ . '/plugin.php');
