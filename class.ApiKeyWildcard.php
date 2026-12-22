@@ -114,7 +114,8 @@ class ApiKeyWildcardPlugin extends Plugin
         Signal::send('api', $routes);
         self::$forwarding = false;
 
-        return $routes->resolve($path);
+        // $path is already decoded and resolve() decodes once more
+        return $routes->resolve(urlencode($path));
     }
 
     /**

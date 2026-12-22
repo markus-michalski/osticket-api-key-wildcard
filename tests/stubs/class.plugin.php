@@ -53,6 +53,8 @@ class Dispatcher
 
     function resolve($path)
     {
+        // Like osTicket, which decodes on every resolve()
+        $path = urldecode($path);
         foreach ($this->urls as list($regex, $func, $method)) {
             if ((!$method || $method === $_SERVER['REQUEST_METHOD']) && preg_match("@$regex@", $path, $m)) {
                 unset($m[0]);

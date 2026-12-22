@@ -30,6 +30,10 @@ $rule = "# Wildcard API endpoint (must come BEFORE the default rule)\n"
     . "# Default API endpoint (standard osTicket)\n";
 $anchor = 'RewriteCond %{REQUEST_FILENAME} !-f';
 $withRule = str_replace($anchor, $rule . $anchor, $withMultiViews);
+// The same rule as the 1.x code really inserted it, with blank lines between
+$spaced = str_replace("\n", "\n\n", rtrim($rule, "\n"));
+$spaced = str_replace("\n\n\n\n# Default", "\n\n\n# Default", $spaced) . "\n\n";
+$withSpacedRule = str_replace($anchor, $spaced . $anchor, $withMultiViews);
 $endpoint = "<?php\n// Part of: API Key Wildcard Plugin\n";
 
 function apiDir($htaccess, $endpoint = null)
@@ -48,7 +52,8 @@ function cleanup($dir)
     return (new LegacyCleanup($dir))->run();
 }
 
-foreach (['MultiViews block' => $withMultiViews, 'both blocks' => $withRule] as $name => $patched) {
+$variants = ['MultiViews block' => $withMultiViews, 'both blocks' => $withRule, 'spaced blocks' => $withSpacedRule];
+foreach ($variants as $name => $patched) {
     foreach (['LF' => "\n", 'CRLF' => "\r\n"] as $eol => $break) {
         $dir = apiDir(str_replace("\n", $break, $patched), $endpoint);
         check(cleanup($dir) === [], "$name, $eol: no errors");

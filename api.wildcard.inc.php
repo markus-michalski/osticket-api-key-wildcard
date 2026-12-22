@@ -75,9 +75,10 @@ class WildcardApiController extends ApiController {
      * Require API key with wildcard support
      */
     function requireApiKey() {
-        // Wildcard keys count only while the plugin and its instance are active
+        // Wildcard keys count only while the plugin and its instance are
+        // active. Otherwise osTicket's own check applies (exact IP only).
         if (!class_exists('ApiKeyWildcardPlugin', false) || !ApiKeyWildcardPlugin::isRunning())
-            return $this->exerr(401, __('API key not authorized'));
+            return parent::requireApiKey();
 
         // Get API key from header
         if (!($api_key=$this->getApiKey()))
