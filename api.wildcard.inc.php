@@ -2,9 +2,10 @@
 /**
  * Wildcard API Include
  *
- * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the route
- * the plugin registers on osTicket's API dispatcher, only when a request
- * below /api/wildcard/ arrives.
+ * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the plugin's
+ * route when a request below /api/wildcard/ arrives, and by the API
+ * Endpoints plugin (osticket-api-endpoints) for its own routes. Keep the
+ * file name and path.
  *
  * SECURITY WARNING: Only use in development environments!
  */
