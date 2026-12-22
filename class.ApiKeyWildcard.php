@@ -125,7 +125,7 @@ class ApiKeyWildcardPlugin extends Plugin
      * osTicket ignores the return value and shows no message, so every
      * error goes to the PHP error log.
      *
-     * @return bool Whether instance and cleanup succeeded
+     * @return bool Whether instance, cleanup and saving the version succeeded
      */
     function enable()
     {
@@ -223,7 +223,8 @@ class ApiKeyWildcardPlugin extends Plugin
 
     /**
      * Log failed update steps. Throttled to once per hour for the retries
-     * on every request until the update succeeds.
+     * on every request until the update succeeds. The throttle time is kept
+     * in the config table, so it cannot hold while that table is unwritable.
      */
     private function logUpdateErrors(array $errors, $throttle)
     {

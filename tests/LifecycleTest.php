@@ -139,4 +139,16 @@ unlink($htaccess);
 nextRequest($plugin);
 check(stored('installed_version') === $version, 'failed update: retried on the next request');
 
+// Fresh rows: no throttle time left over from the failed cleanup above
+PluginConfig::$store = [];
+$plugin = new ApiKeyWildcardPlugin();
+$plugin->enable();
+store('installed_version', '1.0.0');
+PluginConfig::$failingKeys = ['installed_version'];
+$before = logged('Could not store the installed version');
+nextRequest($plugin);
+nextRequest($plugin);
+check(logged('Could not store the installed version') === $before + 1, 'version not writable: logged once per hour on requests');
+PluginConfig::$failingKeys = [];
+
 finish();
