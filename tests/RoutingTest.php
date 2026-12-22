@@ -7,7 +7,7 @@ require __DIR__ . '/../api.wildcard.inc.php';
 
 $_SERVER['REQUEST_METHOD'] = 'POST';
 
-check((new WildcardApiController())->requireApiKey() === 'core key check', 'core key check applies while the plugin is not running');
+check((new WildcardRouteTicketApiController())->requireApiKey() === 'core key check', 'core key check applies while the plugin is not running');
 check(!class_exists('WildcardTicketApiController', false), 'class name of the old api/wildcard.php stays free');
 
 $version = (include __DIR__ . '/../plugin.php')['version'];

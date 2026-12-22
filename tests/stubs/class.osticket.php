@@ -1,0 +1,41 @@
+<?php
+/**
+ * Like osTicket's osTicket class: a log entry is stored only when its level
+ * is not above the system log level (1 Error, 2 Warning, 3 Debug; osTicket
+ * installs with 2).
+ */
+class OsTicketStub
+{
+    /** @var int System log level */
+    public $logLevel = 2;
+
+    /** @var array[] Stored entries: [level, title, message] */
+    public $log = [];
+
+    function logDebug($title, $message, $force = false)
+    {
+        return $this->log(3, $title, $message, $force);
+    }
+
+    function logInfo($title, $message, $alert = false)
+    {
+        return $this->log(3, $title, $message);
+    }
+
+    function logWarning($title, $message, $alert = true)
+    {
+        return $this->log(2, $title, $message);
+    }
+
+    private function log($level, $title, $message, $force = false)
+    {
+        if ($this->logLevel < $level && !$force) {
+            return false;
+        }
+        $this->log[] = [$level, $title, $message];
+
+        return true;
+    }
+}
+
+$ost = new OsTicketStub();

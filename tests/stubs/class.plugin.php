@@ -78,6 +78,15 @@ class Plugin
     }
 }
 
+class PluginManager
+{
+    // Like osTicket: the argument is the numeric id of the plugin row
+    static function lookup($id)
+    {
+        return null;
+    }
+}
+
 class FormField
 {
     public $options;
