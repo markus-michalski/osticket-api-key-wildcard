@@ -2,7 +2,7 @@
 
 return [
     'id' => 'com.github.osticket:api-key-wildcard',
-    'version' =>        '2.0.1',
+    'version' =>        '3.0.0',
     'name' => 'API Key Wildcard Support',
     'author' => 'Markus Michalski',
     'description' => 'Allows API keys with IP address 0.0.0.0 to accept requests from any IP address. Use only in development environments!',

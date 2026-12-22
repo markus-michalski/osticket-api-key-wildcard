@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Nothing yet
+
+### Changed
+- Nothing yet
+
+### Deprecated
+- Nothing yet
+
+### Removed
+- Nothing yet
+
+### Fixed
+- Nothing yet
+
+### Security
+- Nothing yet
+
+## [3.0.0] - 2026-12-22
+
 ### Changed
 - **BREAKING:** Wildcard keys are accepted only while the plugin and its instance are enabled. Before updating, check both under Admin Panel → Manage → Plugins: on PHP 8, versions up to 2.0.1 could create the instance disabled
 - **BREAKING:** `wildcard.php` is gone. The endpoint is now registered on osTicket's API dispatcher through the `api` signal, so nothing is copied into `api/` and `api/.htaccess` is not edited. The URLs `/api/wildcard/...` (and `/api/wildcard.php/...`) keep working with osTicket's standard API rewrite (#2). Check before updating:
@@ -58,3 +78,6 @@ No user-visible changes.
 
 ### Added
 - Initial release of API Key Wildcard Plugin
+
+[Unreleased]: https://github.com/markus-michalski/osticket-api-key-wildcard/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/markus-michalski/osticket-api-key-wildcard/releases/tag/v3.0.0
