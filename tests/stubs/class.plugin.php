@@ -13,6 +13,9 @@ class Plugin
     /** @var array|null Errors of saving the new instance's settings, which osTicket returns anyway */
     public $instanceUpdateErrors;
 
+    /** @var bool Saving the new instance fails without reporting an error */
+    public $instanceStaysDisabled = false;
+
     // Like osTicket: cached, replaced by an instance's config when one is given
     function getConfig($instance = null)
     {
@@ -58,12 +61,16 @@ class Plugin
             $errors = ['err' => 'count(): Argument #1 ($value) must be of type Countable|array, null given'];
         } elseif ($this->instanceUpdateErrors) {
             $errors = $this->instanceUpdateErrors;
-        } else {
+        } elseif (!$this->instanceStaysDisabled) {
             // Like osTicket: saving the settings form writes every field
-            // through the instance config, which does not cache those rows
+            // through the instance config. On an admin request a checkbox
+            // that is not in $vars is saved as unchecked.
             $class = $this->config_class;
-            foreach (array_keys((new $class(null))->getOptions()) as $key) {
-                $instance->getConfig()->createUncached($key, '');
+            foreach ((new $class(null))->getOptions() as $key => $field) {
+                $value = $field instanceof BooleanField
+                    ? (empty($vars[$key]) ? '0' : '1')
+                    : (string) ($vars[$key] ?? '');
+                $instance->getConfig()->set($key, $value);
             }
             $instance->enabled = (bool) $vars['isactive'];
         }
@@ -98,6 +105,11 @@ class PluginInstance
         $this->vars = $vars;
     }
 
+    function isEnabled()
+    {
+        return $this->enabled;
+    }
+
     function getConfig()
     {
         if (!$this->config) {
@@ -113,15 +125,19 @@ class PluginConfig
     /** @var array Stored values by namespace, like osTicket's config table */
     public static $store = [];
 
+    /** @var string[] Keys the database refuses to write */
+    public static $failingKeys = [];
+
     public $namespace;
     private $instance;
 
-    /** @var array Keys this object created without caching them */
-    private $uncached = [];
+    /** @var array Rows of the namespace when this object was created */
+    private $loaded;
 
     function __construct($namespace = null)
     {
         $this->namespace = $namespace;
+        $this->loaded = self::$store[(string) $namespace] ?? [];
     }
 
     function getOptions()
@@ -129,26 +145,29 @@ class PluginConfig
         return [];
     }
 
+    // Like osTicket's Config::get(): only what was loaded or updated
     function get($key)
     {
-        return self::$store[(string) $this->namespace][$key] ?? null;
+        return $this->loaded[$key] ?? null;
     }
 
-    // Like osTicket's Config::set(): a key the object does not know is
-    // inserted, which fails silently when the row already exists
+    // Like osTicket's Config::set(): a loaded row is updated; any other key
+    // is inserted, not cached, and fails silently when the row exists
     function set($key, $value)
     {
-        if (isset($this->uncached[$key])) {
+        $namespace = (string) $this->namespace;
+        $isLoaded = array_key_exists($key, $this->loaded);
+
+        if (in_array($key, self::$failingKeys, true)
+            || (!$isLoaded && isset(self::$store[$namespace][$key]))) {
             return null;
         }
-        self::$store[(string) $this->namespace][$key] = $value;
-        return $value;
-    }
 
-    function createUncached($key, $value)
-    {
-        self::$store[(string) $this->namespace][$key] = $value;
-        $this->uncached[$key] = true;
+        self::$store[$namespace][$key] = $value;
+        if ($isLoaded) {
+            $this->loaded[$key] = $value;
+        }
+        return $value;
     }
 
     function getInstance()

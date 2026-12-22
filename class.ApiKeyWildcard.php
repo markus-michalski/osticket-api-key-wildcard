@@ -138,10 +138,13 @@ class ApiKeyWildcardPlugin extends Plugin
         // Auto-create instance for singleton plugin
         $complete = true;
         if (!$instance) {
+            // log_wildcard_access must be named: the install request saves
+            // the settings form, where a missing checkbox means "off"
             $instanceVars = [
                 'name' => $this->getName(),
                 'isactive' => 1,
-                'notes' => 'Auto-created singleton instance'
+                'notes' => 'Auto-created singleton instance',
+                'log_wildcard_access' => 1
             ];
 
             // Must be an array: osTicket counts it while saving the instance
@@ -157,7 +160,7 @@ class ApiKeyWildcardPlugin extends Plugin
             }
 
             // osTicket returns the instance even when saving its settings failed
-            if ($instanceErrors) {
+            if ($instanceErrors || !$instance->isEnabled()) {
                 error_log(PluginConstants::LOG_PREFIX . sprintf(
                     'Failed to enable the auto-created instance, enable it in the admin panel: %s',
                     json_encode($instanceErrors)
@@ -185,18 +188,25 @@ class ApiKeyWildcardPlugin extends Plugin
      * @param string $toVersion New version from plugin.php
      * @param bool $throttleLog Log failed steps at most once per hour, for
      *     the retries on every request
-     * @return bool Whether the cleanup succeeded; failed steps are logged
+     * @return bool Whether cleanup and saving succeeded; failures are logged
      */
     function performUpdate($fromVersion, $toVersion, $throttleLog = true)
     {
         $errors = (new LegacyCleanup(ROOT_DIR . 'api'))->run();
 
         if ($errors) {
-            $this->logCleanupErrors($errors, $throttleLog);
+            $this->logUpdateErrors($errors, $throttleLog);
             return false;
         }
 
-        $this->getConfig()->set('installed_version', $toVersion);
+        // set() returns null when the row could not be written
+        if ($this->getConfig()->set('installed_version', $toVersion) === null) {
+            $this->logUpdateErrors(
+                [sprintf('Could not store the installed version v%s', $toVersion)],
+                $throttleLog
+            );
+            return false;
+        }
 
         if ($fromVersion) {
             error_log(PluginConstants::LOG_PREFIX . sprintf(
@@ -212,10 +222,10 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
-     * Log failed cleanup steps. Throttled to once per hour for the retries
-     * on every request until the cleanup succeeds.
+     * Log failed update steps. Throttled to once per hour for the retries
+     * on every request until the update succeeds.
      */
-    private function logCleanupErrors(array $errors, $throttle)
+    private function logUpdateErrors(array $errors, $throttle)
     {
         $config = $this->getConfig();
         if ($throttle && time() - (int) $config->get('cleanup_logged_at') < 3600) {
