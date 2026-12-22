@@ -7,10 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- Nothing yet
-
 ### Changed
+- **BREAKING:** Wildcard keys are accepted only while the plugin and its instance are enabled. Before updating, check both under Admin Panel → Manage → Plugins: on PHP 8, versions up to 2.0.1 could create the instance disabled
 - **BREAKING:** `wildcard.php` is gone. The endpoint is now registered on osTicket's API dispatcher through the `api` signal, so nothing is copied into `api/` and `api/.htaccess` is not edited. The URLs `/api/wildcard/...` (and `/api/wildcard.php/...`) keep working with osTicket's standard API rewrite (#2). Check before updating:
   - NGINX: remove a `location` or rewrite that points to `api/wildcard.php` and make sure requests below `/api/` reach `http.php`
   - `api/` not writable for PHP: delete `api/wildcard.php` and the plugin's rules in `api/.htaccess` by hand
@@ -27,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Enabling the plugin on PHP 8 no longer fails with an undefined `PREG_OFFSET_MATCH` constant, because the `.htaccess` editing is gone (#2)
 - Only one instance of the plugin can be added: it now tells osTicket through `isMultiInstance()`, which osTicket asks, instead of `isSingleton()`, which it never asked. Instances added before are kept; one is enough, delete the others in the admin panel (#7)
 - Enabling the plugin stores the installed version in the config of its instance, where the plugin reads it, so the first request after installing no longer runs the update a second time (#7)
-- The instance the plugin creates on install is enabled again. On PHP 8, osTicket failed to save its settings and left it disabled, so the endpoint did not work until it was enabled by hand. The update does not change existing installs: if the instance is shown as disabled, enable it under Admin Panel → Manage → Plugins (#7)
+- The instance the plugin creates on install is enabled again. On PHP 8, osTicket failed to save its settings and left it disabled. The update does not change existing installs: if the instance is shown as disabled, enable it under Admin Panel → Manage → Plugins (#7)
 - The installed version is no longer a field of the plugin settings. Saving the settings, and creating the instance on install, overwrote it with an empty value (#7)
 - Every error while installing the plugin is written to the PHP error log, also when the same cleanup error was logged less than an hour ago. All log lines start with `[API Key Wildcard]`; the README says where to look (#6)
 - From this version on, a later downgrade to this or a newer version also runs the update check, so cleanup and stored version follow any version change. Going back to 2.0.x needs uninstalling and installing the plugin again (#8)
