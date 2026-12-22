@@ -33,13 +33,20 @@ jobs:
             php -l "$file"
           done
 
+      - name: Tests
+        run: |
+          for test in tests/*Test.php; do
+            php "$test" || exit 1
+          done
+
       - name: Verify Required Files
         run: |
           echo "Verifying plugin structure..."
           test -f plugin.php || { echo "Error: plugin.php not found"; exit 1; }
-          test -f wildcard.php || { echo "Error: wildcard.php not found"; exit 1; }
           test -f class.ApiKeyWildcard.php || { echo "Error: class.ApiKeyWildcard.php not found"; exit 1; }
           test -f api.wildcard.inc.php || { echo "Error: api.wildcard.inc.php not found"; exit 1; }
+          test -f class.LegacyCleanup.php || { echo "Error: class.LegacyCleanup.php not found"; exit 1; }
+          test -f class.PluginConstants.php || { echo "Error: class.PluginConstants.php not found"; exit 1; }
           test -f CHANGELOG.md || { echo "Error: CHANGELOG.md not found"; exit 1; }
           test -f LICENSE || { echo "Error: LICENSE not found"; exit 1; }
           test -f .releaseinclude || { echo "Error: .releaseinclude not found"; exit 1; }

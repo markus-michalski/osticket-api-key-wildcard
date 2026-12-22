@@ -9,16 +9,28 @@ class PluginConstants
 {
     // Plugin identification
     const PLUGIN_SLUG = 'api-key-wildcard';
-    const ENDPOINT_FILE = 'wildcard.php';
 
     // Wildcard configuration
     const WILDCARD_IP = '0.0.0.0';
 
-    // .htaccess configuration
-    const HTACCESS_MULTIVIEWS = 'Options -MultiViews';
-    const HTACCESS_WILDCARD_COMMENT = '# Wildcard API endpoint (must come BEFORE the default rule)';
-    const HTACCESS_DEFAULT_COMMENT = '# Default API endpoint (standard osTicket)';
+    // Routes on osTicket's API dispatcher (paths below /api). wildcard.php
+    // was the script name used by versions up to 2.0.1 and keeps working.
+    const ROUTE_PATTERN = '^/wildcard(?:\.php)?(?P<path>/.*)$';
+    const TICKET_PATTERN = '^/tickets\.(?P<format>xml|json|email)$';
 
-    // File permissions
-    const FILE_MODE = 0755;
+    // Leftovers of plugin versions up to 2.0.1, removed by LegacyCleanup
+    const LEGACY_ENDPOINT_FILE = 'wildcard.php';
+    const LEGACY_ENDPOINT_MARKER = 'Part of: API Key Wildcard Plugin';
+    const LEGACY_MULTIVIEWS_COMMENT = '# Disable MultiViews for wildcard endpoint (prevents mod_negotiation)';
+    const LEGACY_MULTIVIEWS = 'Options -MultiViews';
+    const LEGACY_WILDCARD_COMMENTS = [
+        '# Wildcard API endpoint (must come BEFORE the default rule)',
+        '# Rewrites: /api/wildcard/tickets.json -> /api/wildcard.php/tickets.json',
+    ];
+    const LEGACY_DEFAULT_COMMENT = '# Default API endpoint (standard osTicket)';
+    const LEGACY_SAMPLE_PATH_INFO = [
+        '# Enable PATH_INFO for wildcard.php',
+        '# This is needed so Apache accepts URLs like wildcard.php/tickets.json',
+        'AcceptPathInfo On',
+    ];
 }

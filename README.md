@@ -11,7 +11,7 @@
 
 ## Overview
 
-The **API Key Wildcard Plugin** provides a **separate API endpoint** (`/api/wildcard.php`) that allows API keys with IP address `0.0.0.0` to accept requests from **any** IP address.
+The **API Key Wildcard Plugin** provides a **separate API endpoint** (`/api/wildcard/tickets.json`) that allows API keys with IP address `0.0.0.0` to accept requests from **any** IP address.
 
 This solves a common development problem: osTicket's native API requires you to specify a specific IP address for each API key. This is secure for production, but cumbersome during development when your IP address changes frequently.
 
@@ -25,13 +25,13 @@ In production environments, API keys should always be bound to specific IP addre
 
 - ✅ **Separate wildcard endpoint** - Standard API remains unchanged and secure
 - ✅ **No core modifications** - True plugin, can be easily enabled/disabled
-- ✅ **Automatic installation** - Just enable the plugin, no manual file copying
-- ✅ **Automatic updates** - Version detection and auto-update on plugin file changes
+- ✅ **Nothing outside the plugin folder** - The route is registered through osTicket's API signal, no files are copied and no `.htaccess` is edited
+- ✅ **Automatic cleanup** - Files and rules left by versions up to 2.0.1 are removed after the update
 - ✅ **Apache & NGINX support** - Works with both web servers
 
 ## Requirements
 
-- **osTicket**: 1.18.x
+- **osTicket**: 1.18.0–1.18.5
 - **PHP**: 7.4+ (recommended: PHP 8.1+)
 - **Web Server**: Apache (with mod_rewrite) or NGINX
 
@@ -57,7 +57,7 @@ ln -s /path/to/osticket-plugins/api-key-wildcard \
 2. Find "API Key Wildcard Support"
 3. Click **Enable**
 
-The plugin automatically installs the wildcard endpoint and updates `.htaccess`.
+The wildcard endpoint is available as soon as the plugin and its instance are enabled.
 
 ### 3. Create API Key
 

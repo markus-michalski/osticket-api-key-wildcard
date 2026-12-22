@@ -11,10 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Nothing yet
 
 ### Changed
-- Nothing yet
+- **BREAKING:** `wildcard.php` is gone. The endpoint is now registered on osTicket's API dispatcher through the `api` signal, so nothing is copied into `api/` and `api/.htaccess` is not edited. The URLs `/api/wildcard/...` (and `/api/wildcard.php/...`) keep working with osTicket's standard API rewrite (#2). Check before updating:
+  - NGINX: remove a `location` or rewrite that points to `api/wildcard.php` and make sure requests below `/api/` reach `http.php`
+  - `api/` not writable for PHP: delete `api/wildcard.php` and the plugin's rules in `api/.htaccess` by hand
+  - Plugin or instance inactive: the old files are removed only once it is active again
+
+### Removed
+- `wildcard.php`, `PluginInstaller`, `HtaccessManager` and the sample `.htaccess` (#2)
 
 ### Fixed
-- Nothing yet
+- After the update the plugin removes what older versions left behind: `api/wildcard.php` (only the plugin's own copy) and the blocks the plugin added to `api/.htaccess`. A failed step is retried and logged (#2)
+- Enabling the plugin on PHP 8 no longer fails with an undefined `PREG_OFFSET_MATCH` constant, because the `.htaccess` editing is gone (#2)
 
 ## [2.0.1] - 2025-12-16
 

@@ -2,15 +2,15 @@
 /**
  * Wildcard API Include
  *
- * This file provides wrapper functions to enable wildcard IP support (0.0.0.0)
- * without redefining the core API classes.
+ * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the route
+ * the plugin registers on osTicket's API dispatcher, only when a request
+ * below /api/wildcard/ arrives.
  *
- * Since main.inc.php already loads class.api.php, we can't redeclare the classes.
- * Instead, we monkey-patch the methods we need at runtime.
+ * SECURITY WARNING: Only use in development environments!
  */
 
-// Original API class is already loaded by main.inc.php
-// We'll create wrapper/helper functions instead
+require_once INCLUDE_DIR . 'class.api.php';
+require_once INCLUDE_DIR . 'api.tickets.php';
 
 // Load Format class for XSS prevention
 require_once INCLUDE_DIR . 'class.format.php';
@@ -75,6 +75,11 @@ class WildcardApiController extends ApiController {
      * Require API key with wildcard support
      */
     function requireApiKey() {
+        // Wildcard keys count only while the plugin and its instance are
+        // active. Otherwise osTicket's own check applies (exact IP only).
+        if (!class_exists('ApiKeyWildcardPlugin', false) || !ApiKeyWildcardPlugin::isRunning())
+            return parent::requireApiKey();
+
         // Get API key from header
         if (!($api_key=$this->getApiKey()))
             return $this->exerr(401, __('Valid API key required'));
@@ -122,6 +127,15 @@ class WildcardApiController extends ApiController {
     }
 }
 
-// Override ApiController for ticket creation
-// Note: We use class_alias to make WildcardApiController available as ApiController
-// within the scope of wildcard.php
+/**
+ * Ticket API controller that validates the API key with wildcard support.
+ *
+ * Must not be named WildcardTicketApiController: api/wildcard.php of
+ * versions up to 2.0.1 loads this file and declares that class itself.
+ */
+class WildcardRouteTicketApiController extends TicketApiController {
+    function requireApiKey() {
+        $validator = new WildcardApiController();
+        return $validator->requireApiKey();
+    }
+}

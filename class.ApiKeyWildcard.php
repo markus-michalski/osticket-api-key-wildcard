@@ -2,18 +2,22 @@
 
 require_once INCLUDE_DIR . 'class.plugin.php';
 require_once __DIR__ . '/class.PluginConstants.php';
-require_once __DIR__ . '/class.PluginInstaller.php';
-require_once __DIR__ . '/class.HtaccessManager.php';
+require_once __DIR__ . '/class.LegacyCleanup.php';
 
 /**
  * API Key Wildcard Plugin
  *
- * Provides a separate API endpoint (/api/wildcard.php) that allows
+ * Adds a separate API endpoint (/api/wildcard/tickets.json) that allows
  * API keys with IP address 0.0.0.0 to accept requests from any IP.
  *
  * This is useful for development environments where IP addresses change.
  *
  * SECURITY WARNING: Never use 0.0.0.0 API keys in production!
+ *
+ * The routes are registered on osTicket's API dispatcher through the 'api'
+ * signal, which api/http.php sends for every API request. No file outside
+ * the plugin directory is needed; osTicket's own api/.htaccess already
+ * forwards /api/wildcard/... to http.php.
  *
  * Usage:
  *   POST /api/wildcard/tickets.json
@@ -22,6 +26,12 @@ require_once __DIR__ . '/class.HtaccessManager.php';
 class ApiKeyWildcardPlugin extends Plugin
 {
     var $config_class = 'ApiKeyWildcardConfig';
+
+    /** @var bool bootstrap() ran in this request: plugin and instance are active */
+    private static $running = false;
+
+    /** @var bool The 'api' signal is being sent for the wildcard sub-dispatcher */
+    private static $forwarding = false;
 
     /**
      * Only one instance of this plugin is needed.
@@ -33,27 +43,25 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
-     * Get the PluginInstaller instance
+     * Whether an active instance of this plugin was bootstrapped. osTicket
+     * only bootstraps active plugins with an enabled instance.
      */
-    private function getInstaller(): PluginInstaller
+    static function isRunning(): bool
     {
-        return new PluginInstaller(__DIR__, ROOT_DIR . 'api');
-    }
-
-    /**
-     * Get the HtaccessManager instance
-     */
-    private function getHtaccessManager(): HtaccessManager
-    {
-        return new HtaccessManager(ROOT_DIR . 'api/.htaccess');
+        return self::$running;
     }
 
     /**
      * Bootstrap the plugin.
-     * Checks for updates and auto-updates if needed.
+     * Registers the wildcard routes and runs the update check.
      */
     function bootstrap()
     {
+        if (!self::$running) {
+            Signal::connect('api', [$this, 'registerRoutes'], 'Dispatcher');
+            self::$running = true;
+        }
+
         // Get current plugin version from plugin.php file
         $pluginInfo = include(__DIR__ . '/plugin.php');
         $currentVersion = $pluginInfo['version'];
@@ -68,13 +76,54 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
+     * Handler of the 'api' signal: add everything below /api/wildcard/ to
+     * the dispatcher.
+     *
+     * @param Dispatcher $dispatcher osTicket's API dispatcher
+     */
+    function registerRoutes($dispatcher)
+    {
+        // Our own sub-dispatcher gets the other plugins' routes, not this one
+        if (self::$forwarding) {
+            return;
+        }
+
+        $dispatcher->append(url(PluginConstants::ROUTE_PATTERN, function ($path) {
+            return $this->dispatchWildcard($path);
+        }));
+    }
+
+    /**
+     * Resolve a path below /api/wildcard/: the wildcard ticket route plus
+     * whatever other plugins register through the 'api' signal, which may
+     * also take over ticket creation. The dispatcher is only built for
+     * wildcard requests, after all plugins are bootstrapped.
+     *
+     * @param string $path Path below /api/wildcard, with leading slash
+     */
+    private function dispatchWildcard($path)
+    {
+        require_once __DIR__ . '/api.wildcard.inc.php';
+
+        $routes = patterns('', url_post(PluginConstants::TICKET_PATTERN, function ($format) {
+            $controller = new WildcardRouteTicketApiController();
+            return $controller->create($format);
+        }));
+
+        self::$forwarding = true;
+        Signal::send('api', $routes);
+        self::$forwarding = false;
+
+        // $path is already decoded and resolve() decodes once more
+        return $routes->resolve(urlencode($path));
+    }
+
+    /**
      * Called when plugin is enabled.
-     * Automatically installs the wildcard endpoint.
+     * Creates the singleton instance and removes leftovers of older versions.
      */
     function enable()
     {
-        $errors = [];
-
         // Auto-create instance for singleton plugin
         if ($this->isSingleton() && $this->getNumInstances() === 0) {
             $instanceVars = [
@@ -94,46 +143,15 @@ class ApiKeyWildcardPlugin extends Plugin
             error_log('[API Key Wildcard] Auto-created singleton instance');
         }
 
-        // Install wildcard endpoint file
-        $installer = $this->getInstaller();
-        $installErrors = $installer->install();
-        $errors = array_merge($errors, $installErrors);
-
-        // Configure .htaccess
-        $htaccess = $this->getHtaccessManager();
-        $htaccessErrors = $htaccess->applyAll();
-        $errors = array_merge($errors, $htaccessErrors);
-
-        // Save current version in config
         $pluginInfo = include(__DIR__ . '/plugin.php');
-        $this->getConfig()->set('installed_version', $pluginInfo['version'] ?? '1.0.0');
 
-        return count($errors) === 0 ? true : $errors;
+        return $this->performUpdate(null, $pluginInfo['version']);
     }
 
     /**
-     * Called when plugin is disabled.
-     * Removes the wildcard endpoint and fully cleans up .htaccess.
-     */
-    function disable()
-    {
-        // Remove wildcard.php from /api/ directory
-        $installer = $this->getInstaller();
-        $installer->uninstall();
-
-        // Clean up ALL .htaccess modifications
-        $htaccess = $this->getHtaccessManager();
-        if ($htaccess->exists()) {
-            $htaccess->removeWildcardRule();
-            $htaccess->removeMultiViews();
-        }
-
-        return true;
-    }
-
-    /**
-     * Perform update from old version to new version.
-     * This is called automatically when bootstrap() detects a version change.
+     * Remove what older versions left behind and remember the version.
+     * The version is only saved after a complete cleanup, so a failed one is
+     * retried on later requests.
      *
      * @param string|null $fromVersion Previously installed version
      * @param string $toVersion New version from plugin.php
@@ -141,37 +159,43 @@ class ApiKeyWildcardPlugin extends Plugin
      */
     function performUpdate($fromVersion, $toVersion)
     {
-        $errors = [];
+        $errors = (new LegacyCleanup(ROOT_DIR . 'api'))->run();
 
-        // Update wildcard endpoint file
-        $installer = $this->getInstaller();
-        $updateErrors = $installer->update();
-        $errors = array_merge($errors, $updateErrors);
-
-        // Ensure .htaccess is properly configured
-        $htaccess = $this->getHtaccessManager();
-        if ($htaccess->exists()) {
-            $htaccessErrors = $htaccess->applyAll();
-            $errors = array_merge($errors, $htaccessErrors);
+        if ($errors) {
+            $this->logCleanupErrors($errors);
+            return $errors;
         }
 
-        // Save installed version in config
         $this->getConfig()->set('installed_version', $toVersion);
 
-        // Log update
-        if (count($errors) === 0) {
-            if ($fromVersion) {
-                error_log(sprintf(
-                    'API Key Wildcard Plugin: Updated from v%s to v%s',
-                    $fromVersion,
-                    $toVersion
-                ));
-            } else {
-                error_log(sprintf('API Key Wildcard Plugin: Installed v%s', $toVersion));
-            }
+        if ($fromVersion) {
+            error_log(sprintf(
+                'API Key Wildcard Plugin: Updated from v%s to v%s',
+                $fromVersion,
+                $toVersion
+            ));
+        } else {
+            error_log(sprintf('API Key Wildcard Plugin: Installed v%s', $toVersion));
         }
 
-        return count($errors) === 0 ? true : $errors;
+        return true;
+    }
+
+    /**
+     * Log failed cleanup steps, at most once per hour: the cleanup is retried
+     * on every request until it succeeds.
+     */
+    private function logCleanupErrors(array $errors)
+    {
+        $config = $this->getConfig();
+        if (time() - (int) $config->get('cleanup_logged_at') < 3600) {
+            return;
+        }
+        $config->set('cleanup_logged_at', time());
+
+        foreach ($errors as $error) {
+            error_log('[API Key Wildcard] ' . $error);
+        }
     }
 }
 
@@ -199,7 +223,7 @@ class ApiKeyWildcardConfig extends PluginConfig
                 'id' => 'log_wildcard_access',
                 'label' => 'Log Wildcard API Access',
                 'configuration' => [
-                    'desc' => 'Log when a wildcard (0.0.0.0) API key is used via /api/wildcard.php'
+                    'desc' => 'Log when a wildcard (0.0.0.0) API key is used via /api/wildcard/tickets.json'
                 ],
                 'default' => true
             ])
