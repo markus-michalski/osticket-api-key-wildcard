@@ -2,6 +2,7 @@
 require __DIR__ . '/bootstrap.php';
 define('INCLUDE_DIR', __DIR__ . '/stubs/');
 define('ROOT_DIR', tmpdir() . '/');
+require __DIR__ . '/stubs/class.osticket.php';
 require __DIR__ . '/../class.ApiKeyWildcard.php';
 require __DIR__ . '/../api.wildcard.inc.php';
 
@@ -25,6 +26,14 @@ function resolve($path)
     return $api->resolve($path);
 }
 
+API::$rows = [
+    1 => ['apikey' => 'WILD', 'ipaddr' => '0.0.0.0', 'isactive' => 1],
+    2 => ['apikey' => 'EXACT', 'ipaddr' => '203.0.113.7', 'isactive' => 1],
+];
+ApiController::$remoteAddr = '198.51.100.1';
+ApiController::$apiKey = 'EXACT';
+check(resolve('/wildcard/tickets.json') === 401, 'wildcard ticket route: key of another address refused');
+ApiController::$apiKey = 'WILD';
 check(resolve('/wildcard/tickets.json') === 'created json', 'wildcard ticket route');
 check(resolve('/wildcard.php/tickets.xml') === 'created xml', 'script URL of older versions');
 check(resolve('/tickets.json') === 'URL not supported', 'standard route untouched');

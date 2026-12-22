@@ -25,7 +25,7 @@ require_once __DIR__ . '/class.PluginConstants.php';
  * @param string $key Key sent in the X-API-Key header
  * @return int|null Id of the key, null if there is none
  */
-function wildcard_getIdByKey($key)
+function wildcard_findKeyId($key)
 {
     $id = null;
     $sql = 'SELECT id FROM ' . API_KEY_TABLE . ' WHERE apikey=' . db_input($key);
@@ -55,12 +55,9 @@ function wildcard_isAuthorized($keyIp, $remoteIp): bool
 }
 
 /**
- * Ticket API controller that validates the API key with wildcard support.
- *
- * Must not be named WildcardTicketApiController: api/wildcard.php of
- * versions up to 2.0.1 loads this file and declares that class itself.
+ * The API key check with wildcard support, for any osTicket API controller.
  */
-class WildcardRouteTicketApiController extends TicketApiController {
+trait WildcardKeyCheck {
 
     /**
      * API key check that accepts wildcard keys (0.0.0.0) from any address.
@@ -75,7 +72,7 @@ class WildcardRouteTicketApiController extends TicketApiController {
             return $this->exerr(401, __('Valid API key required'));
 
         $remoteIp = $this->getRemoteAddr();
-        $key = API::lookup(wildcard_getIdByKey($apiKey));
+        $key = API::lookup(wildcard_findKeyId($apiKey));
 
         // One message for every refusal, the same as osTicket's
         if (!$key || !$key->isActive() || !wildcard_isAuthorized($key->getIPAddr(), $remoteIp))
@@ -101,4 +98,24 @@ class WildcardRouteTicketApiController extends TicketApiController {
 
         return $key;
     }
+}
+
+/**
+ * Public entry point to the wildcard key check: the API Endpoints plugin
+ * (osticket-api-endpoints) creates it for its own routes, and so does
+ * api/wildcard.php of versions up to 2.0.1 until that file is removed. Keep
+ * the class name and requireApiKey().
+ */
+class WildcardApiController extends ApiController {
+    use WildcardKeyCheck;
+}
+
+/**
+ * Ticket API controller that validates the API key with wildcard support.
+ *
+ * Must not be named WildcardTicketApiController: api/wildcard.php of
+ * versions up to 2.0.1 loads this file and declares that class itself.
+ */
+class WildcardRouteTicketApiController extends TicketApiController {
+    use WildcardKeyCheck;
 }

@@ -6,8 +6,9 @@ class Format
         return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
     }
 
-    static function sanitize($text)
+    // Like osTicket: tags are only stripped on request
+    static function sanitize($text, $striptags = false)
     {
-        return strip_tags((string) $text);
+        return $striptags ? strip_tags((string) $text) : (string) $text;
     }
 }

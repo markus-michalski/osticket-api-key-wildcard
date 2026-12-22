@@ -9,30 +9,30 @@ class OsTicketStub
     /** @var int System log level */
     public $logLevel = 2;
 
-    /** @var array[] Stored entries: [level, title, message] */
+    /** @var array[] Stored entries: [level, title, message, alert] */
     public $log = [];
 
     function logDebug($title, $message, $force = false)
     {
-        return $this->log(3, $title, $message, $force);
+        return $this->log(3, $title, $message, false, $force);
     }
 
     function logInfo($title, $message, $alert = false)
     {
-        return $this->log(3, $title, $message);
+        return $this->log(3, $title, $message, $alert);
     }
 
     function logWarning($title, $message, $alert = true)
     {
-        return $this->log(2, $title, $message);
+        return $this->log(2, $title, $message, $alert);
     }
 
-    private function log($level, $title, $message, $force = false)
+    private function log($level, $title, $message, $alert, $force = false)
     {
         if ($this->logLevel < $level && !$force) {
             return false;
         }
-        $this->log[] = [$level, $title, $message];
+        $this->log[] = [$level, $title, $message, $alert];
 
         return true;
     }

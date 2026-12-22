@@ -10,6 +10,7 @@ class ApiController
     /** @var string|null Code and message of the last exerr() */
     public static $lastError;
 
+    // Stands for osTicket's own check: the result only tells that it ran
     function requireApiKey()
     {
         return 'core key check';
@@ -55,6 +56,11 @@ class API
     function isActive()
     {
         return $this->ht['isactive'];
+    }
+
+    function canCreateTickets()
+    {
+        return $this->ht['can_create_tickets'] ?? 1;
     }
 
     function getIPAddr()

@@ -60,7 +60,9 @@ class ApiKeyWildcardPlugin extends Plugin
 
     /**
      * Setting "Log Wildcard API Access" of the bootstrapped instance. A value
-     * that was never stored counts as its default, on.
+     * that was never stored counts as its default, on. With several enabled
+     * instances (added by versions up to 2.0.1) the last bootstrapped one
+     * counts.
      */
     static function logsWildcardAccess(): bool
     {
