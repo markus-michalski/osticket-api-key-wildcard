@@ -10,6 +10,9 @@ class Plugin
     /** @var array|null Errors addInstance() reports instead of creating one */
     public $addInstanceErrors;
 
+    /** @var array|null Errors of saving the new instance's settings, which osTicket returns anyway */
+    public $instanceUpdateErrors;
+
     // Like osTicket: cached, replaced by an instance's config when one is given
     function getConfig($instance = null)
     {
@@ -49,14 +52,44 @@ class Plugin
         $this->instances[] = $instance;
         // Like osTicket: the temporary config is dropped
         $this->config = null;
+        // Like osTicket 1.18 on PHP 8: PluginConfig::store() counts $errors,
+        // fails on null and the instance stays disabled, but is returned
+        if ($errors === null) {
+            $errors = ['err' => 'count(): Argument #1 ($value) must be of type Countable|array, null given'];
+        } elseif ($this->instanceUpdateErrors) {
+            $errors = $this->instanceUpdateErrors;
+        } else {
+            // Like osTicket: saving the settings form writes every field
+            // through the instance config, which does not cache those rows
+            $class = $this->config_class;
+            foreach (array_keys((new $class(null))->getOptions()) as $key) {
+                $instance->getConfig()->createUncached($key, '');
+            }
+            $instance->enabled = (bool) $vars['isactive'];
+        }
         return $instance;
     }
+}
+
+class FormField
+{
+    public $options;
+
+    function __construct(array $options)
+    {
+        $this->options = $options;
+    }
+}
+
+class BooleanField extends FormField
+{
 }
 
 class PluginInstance
 {
     public $id;
     public $vars;
+    public $enabled = false;
     private $config;
 
     function __construct($id, $vars)
@@ -83,9 +116,17 @@ class PluginConfig
     public $namespace;
     private $instance;
 
+    /** @var array Keys this object created without caching them */
+    private $uncached = [];
+
     function __construct($namespace = null)
     {
         $this->namespace = $namespace;
+    }
+
+    function getOptions()
+    {
+        return [];
     }
 
     function get($key)
@@ -93,9 +134,21 @@ class PluginConfig
         return self::$store[(string) $this->namespace][$key] ?? null;
     }
 
+    // Like osTicket's Config::set(): a key the object does not know is
+    // inserted, which fails silently when the row already exists
     function set($key, $value)
     {
+        if (isset($this->uncached[$key])) {
+            return null;
+        }
         self::$store[(string) $this->namespace][$key] = $value;
+        return $value;
+    }
+
+    function createUncached($key, $value)
+    {
+        self::$store[(string) $this->namespace][$key] = $value;
+        $this->uncached[$key] = true;
     }
 
     function getInstance()

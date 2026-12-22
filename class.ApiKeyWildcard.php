@@ -136,6 +136,7 @@ class ApiKeyWildcardPlugin extends Plugin
         }
 
         // Auto-create instance for singleton plugin
+        $complete = true;
         if (!$instance) {
             $instanceVars = [
                 'name' => $this->getName(),
@@ -143,6 +144,9 @@ class ApiKeyWildcardPlugin extends Plugin
                 'notes' => 'Auto-created singleton instance'
             ];
 
+            // Must be an array: osTicket counts it while saving the instance
+            // config, and on PHP 8 a null leaves the instance disabled
+            $instanceErrors = [];
             $instance = $this->addInstance($instanceVars, $instanceErrors);
             if (!$instance) {
                 error_log(PluginConstants::LOG_PREFIX . sprintf(
@@ -152,7 +156,16 @@ class ApiKeyWildcardPlugin extends Plugin
                 return false;
             }
 
-            error_log(PluginConstants::LOG_PREFIX . 'Auto-created singleton instance');
+            // osTicket returns the instance even when saving its settings failed
+            if ($instanceErrors) {
+                error_log(PluginConstants::LOG_PREFIX . sprintf(
+                    'Failed to enable the auto-created instance, enable it in the admin panel: %s',
+                    json_encode($instanceErrors)
+                ));
+                $complete = false;
+            } else {
+                error_log(PluginConstants::LOG_PREFIX . 'Auto-created singleton instance');
+            }
         }
 
         // The version belongs in the instance config that bootstrap() reads
@@ -160,7 +173,7 @@ class ApiKeyWildcardPlugin extends Plugin
 
         $pluginInfo = include(__DIR__ . '/plugin.php');
 
-        return $this->performUpdate(null, $pluginInfo['version'], false);
+        return $this->performUpdate(null, $pluginInfo['version'], false) && $complete;
     }
 
     /**
@@ -218,24 +231,17 @@ class ApiKeyWildcardPlugin extends Plugin
 
 /**
  * Plugin configuration
+ *
+ * installed_version and cleanup_logged_at are kept in the same config, but
+ * are no form fields: saving the form would overwrite them with the field
+ * value, and when the instance is created osTicket writes them in a way
+ * that makes the plugin's own set() fail in the same request.
  */
 class ApiKeyWildcardConfig extends PluginConfig
 {
     function getOptions()
     {
         return [
-            'installed_version' => new TextboxField([
-                'id' => 'installed_version',
-                'label' => 'Installed Version',
-                'configuration' => [
-                    'desc' => 'Currently installed plugin version (auto-updated)',
-                    'size' => 10,
-                    'length' => 10
-                ],
-                'default' => '',
-                'required' => false,
-                'disabled' => true
-            ]),
             'log_wildcard_access' => new BooleanField([
                 'id' => 'log_wildcard_access',
                 'label' => 'Log Wildcard API Access',

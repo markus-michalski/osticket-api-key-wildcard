@@ -32,6 +32,8 @@ check($plugin->isMultiInstance() === false, 'only one instance can be added');
 
 $plugin->enable();
 check($plugin->getNumInstances() === 1, 'enable() creates the instance');
+check($plugin->instances[0]->enabled, 'enable() creates the instance enabled');
+check(logged('Failed to') === 0, 'enable() logs no error on success');
 check($plugin->instances[0]->getConfig()->get('installed_version') === $version, 'version stored in the instance config');
 check(!isset(PluginConfig::$store['']['installed_version']),'version not stored without a namespace');
 
@@ -48,6 +50,13 @@ $plugin->addInstanceErrors = ['name' => 'Name already in use'];
 check($plugin->enable() === false, 'instance not created: enable() reports failure');
 check(logged('[API Key Wildcard] Failed to auto-create instance: {"name":"Name already in use"}') === 1, 'instance not created: reason logged');
 check(!isset(PluginConfig::$store['']['installed_version']), 'instance not created: no version stored');
+
+PluginConfig::$store = [];
+$plugin = new ApiKeyWildcardPlugin();
+$plugin->instanceUpdateErrors = ['err' => 'settings not saved'];
+check($plugin->enable() === false, 'instance created disabled: enable() reports failure');
+check(logged('[API Key Wildcard] Failed to enable the auto-created instance, enable it in the admin panel: {"err":"settings not saved"}') === 1, 'instance created disabled: reason logged');
+check($plugin->instances[0]->getConfig()->get('installed_version') === $version, 'instance created disabled: cleanup still done');
 
 PluginConfig::$store = [];
 mkdir(ROOT_DIR . 'api');
