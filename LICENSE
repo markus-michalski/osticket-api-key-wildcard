@@ -2,8 +2,8 @@
                        Version 2, June 1991
 
  Copyright (C) 2025 Markus Michalski
- This plugin is part of the osTicket Plugin Collection
- https://github.com/markus-michalski/osticket-plugins
+ API Key Wildcard Plugin for osTicket
+ https://github.com/markus-michalski/osticket-api-key-wildcard
 
  This program is free software; you can redistribute it and/or modify
  it under the terms of the GNU General Public License as published by

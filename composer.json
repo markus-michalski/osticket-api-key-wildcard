@@ -2,7 +2,7 @@
     "name": "markus-michalski/osticket-api-key-wildcard",
     "description": "osTicket plugin: API keys with IP address 0.0.0.0 accept requests from any IP on a separate endpoint. Composer is only used for the development tools; the plugin needs no dependencies.",
     "type": "project",
-    "license": "GPL-2.0-only",
+    "license": "GPL-2.0-or-later",
     "require": {
         "php": ">=7.4"
     },

@@ -292,7 +292,7 @@ class ApiKeyWildcardConfig extends PluginConfig
                 'id' => 'log_wildcard_access',
                 'label' => 'Log Wildcard API Access',
                 'configuration' => [
-                    'desc' => 'Log when a wildcard (0.0.0.0) API key is used via /api/wildcard/tickets.json'
+                    'desc' => 'Write a warning to the system log for every request with a wildcard (0.0.0.0) API key, also for requests of the API Endpoints plugin'
                 ],
                 'default' => true
             ])
