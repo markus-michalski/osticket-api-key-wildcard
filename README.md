@@ -7,11 +7,13 @@
 
 📚 **[Dokumentation & FAQ (Deutsch)](https://faq.markus-michalski.net/de/osticket/api-key-wildcard)**
 
-The plugin adds a second ticket API endpoint to osTicket, `/api/wildcard/tickets.json`, where API keys with the IP address `0.0.0.0` are accepted from any IP address. osTicket's standard API stays unchanged.
+The plugin adds a second ticket API endpoint to osTicket, `/api/wildcard/tickets.json`, where API keys with the IP address `0.0.0.0` are accepted from any IP address. The plugin itself does not change osTicket's standard API.
 
 ## ⚠️ Security Warning
 
 **Only use wildcard API keys (0.0.0.0) in development environments!** In production, bind every API key to a specific IP address.
+
+**With the API Endpoints plugin enabled, wildcard keys also work on the standard URLs** such as `/api/tickets.json`: API Endpoints takes over that route and uses the wildcard check.
 
 ## Requirements
 
