@@ -32,7 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - From this version on, a later downgrade to this or a newer version also runs the update check, so cleanup and stored version follow any version change. Going back to 2.0.x needs uninstalling and installing the plugin again (#8)
 - A failure to store the installed version is written to the PHP error log (#6)
 - The key check of the wildcard endpoint works with MySQL's `sql_mode=ANSI_QUOTES` and no longer raises a PHP warning for an unknown key. It looks the key up once and checks the source address once (#10)
-- Installing the plugin stores "Log Wildcard API Access" as on, its default; an install from the admin panel could save it as off. Existing installs keep their stored value, so check the setting after the update. The setting itself has no effect yet (#5, #7)
+- Installing the plugin stores "Log Wildcard API Access" as on, its default; an install from the admin panel could save it as off. Existing installs keep their stored value, so check the setting after the update (#5, #7)
+- The setting "Log Wildcard API Access" takes effect: switched off, requests with a wildcard key are no longer logged. Before, the plugin never found its own settings and always logged (#5)
+- The log entry "Wildcard API Key Used" is a warning now and is stored in the system log (Admin Panel → Dashboard → System Logs) with osTicket's default log level; as a debug entry it needed log level Debug. It sends no alert e-mail (#5)
 
 ## [2.0.1] - 2025-12-16
 

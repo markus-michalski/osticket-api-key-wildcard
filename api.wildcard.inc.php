@@ -19,33 +19,6 @@ require_once INCLUDE_DIR . 'class.format.php';
 require_once __DIR__ . '/class.PluginConstants.php';
 
 /**
- * Get plugin configuration setting
- *
- * @param string $key Configuration key
- * @return mixed Configuration value or null
- */
-function wildcard_getPluginConfig($key)
-{
-    // Find the plugin instance
-    $pluginId = 'com.github.osticket:api-key-wildcard';
-    $plugin = PluginManager::lookup($pluginId);
-
-    if ($plugin && $plugin->isActive()) {
-        $config = $plugin->getConfig();
-        if ($config) {
-            return $config->get($key);
-        }
-    }
-
-    // Default values if plugin not found
-    $defaults = [
-        'log_wildcard_access' => true
-    ];
-
-    return $defaults[$key] ?? null;
-}
-
-/**
  * Id of the API key, whatever its IP address. osTicket keeps API keys
  * unique, so the address is checked once, by wildcard_isAuthorized().
  *
@@ -108,18 +81,21 @@ class WildcardRouteTicketApiController extends TicketApiController {
         if (!$key || !$key->isActive() || !wildcard_isAuthorized($key->getIPAddr(), $remoteIp))
             return $this->exerr(401, __('API key not found/active or source IP not authorized'));
 
-        // Log wildcard usage for security auditing (respects plugin config)
+        // Log wildcard usage for security auditing, as set in the instance.
+        // A warning is stored with osTicket's default log level (Warning);
+        // a debug entry would need log level Debug. No alert e-mail.
         if ($key->getIPAddr() === PluginConstants::WILDCARD_IP
-                && wildcard_getPluginConfig('log_wildcard_access')) {
+                && ApiKeyWildcardPlugin::logsWildcardAccess()) {
             global $ost;
             // Sanitize remote IP to prevent XSS in admin logs
             $safeRemoteIp = Format::htmlchars(Format::sanitize($remoteIp));
-            $ost->logDebug(
+            $ost->logWarning(
                 'Wildcard API Key Used',
                 sprintf('API key with wildcard IP (%s) was used from %s',
                     PluginConstants::WILDCARD_IP,
                     $safeRemoteIp
-                )
+                ),
+                false
             );
         }
 
