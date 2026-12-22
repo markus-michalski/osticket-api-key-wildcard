@@ -13,8 +13,10 @@ class PluginConstants
     // Wildcard configuration
     const WILDCARD_IP = '0.0.0.0';
 
-    // Route registered on osTicket's API dispatcher (path below /api)
-    const ROUTE_PATTERN = '^/wildcard/tickets\.(?P<format>xml|json|email)$';
+    // Routes on osTicket's API dispatcher (paths below /api). wildcard.php
+    // was the script name used by versions up to 2.0.1 and keeps working.
+    const ROUTE_PATTERN = '^/wildcard(?:\.php)?(?P<path>/.*)$';
+    const TICKET_PATTERN = '^/tickets\.(?P<format>xml|json|email)$';
 
     // Leftovers of plugin versions up to 2.0.1, removed by LegacyCleanup
     const LEGACY_ENDPOINT_FILE = 'wildcard.php';
@@ -26,4 +28,9 @@ class PluginConstants
         '# Rewrites: /api/wildcard/tickets.json -> /api/wildcard.php/tickets.json',
     ];
     const LEGACY_DEFAULT_COMMENT = '# Default API endpoint (standard osTicket)';
+    const LEGACY_SAMPLE_PATH_INFO = [
+        '# Enable PATH_INFO for wildcard.php',
+        '# This is needed so Apache accepts URLs like wildcard.php/tickets.json',
+        'AcceptPathInfo On',
+    ];
 }

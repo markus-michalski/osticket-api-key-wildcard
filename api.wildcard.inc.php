@@ -4,7 +4,7 @@
  *
  * Wildcard IP support (0.0.0.0) for the ticket API. Loaded by the route
  * the plugin registers on osTicket's API dispatcher, only when a request
- * to /api/wildcard/tickets.{xml,json,email} arrives.
+ * below /api/wildcard/ arrives.
  *
  * SECURITY WARNING: Only use in development environments!
  */
@@ -75,6 +75,10 @@ class WildcardApiController extends ApiController {
      * Require API key with wildcard support
      */
     function requireApiKey() {
+        // Wildcard keys count only while the plugin and its instance are active
+        if (!class_exists('ApiKeyWildcardPlugin', false) || !ApiKeyWildcardPlugin::isRunning())
+            return $this->exerr(401, __('API key not authorized'));
+
         // Get API key from header
         if (!($api_key=$this->getApiKey()))
             return $this->exerr(401, __('Valid API key required'));
@@ -123,9 +127,12 @@ class WildcardApiController extends ApiController {
 }
 
 /**
- * Ticket API controller that validates the API key with wildcard support
+ * Ticket API controller that validates the API key with wildcard support.
+ *
+ * Must not be named WildcardTicketApiController: api/wildcard.php of
+ * versions up to 2.0.1 loads this file and declares that class itself.
  */
-class WildcardTicketApiController extends TicketApiController {
+class WildcardRouteTicketApiController extends TicketApiController {
     function requireApiKey() {
         $validator = new WildcardApiController();
         return $validator->requireApiKey();

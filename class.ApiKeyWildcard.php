@@ -7,14 +7,14 @@ require_once __DIR__ . '/class.LegacyCleanup.php';
 /**
  * API Key Wildcard Plugin
  *
- * Adds a separate API route (/api/wildcard/tickets.json) that allows
+ * Adds a separate API endpoint (/api/wildcard/tickets.json) that allows
  * API keys with IP address 0.0.0.0 to accept requests from any IP.
  *
  * This is useful for development environments where IP addresses change.
  *
  * SECURITY WARNING: Never use 0.0.0.0 API keys in production!
  *
- * The route is registered on osTicket's API dispatcher through the 'api'
+ * The routes are registered on osTicket's API dispatcher through the 'api'
  * signal, which api/http.php sends for every API request. No file outside
  * the plugin directory is needed; osTicket's own api/.htaccess already
  * forwards /api/wildcard/... to http.php.
@@ -27,8 +27,11 @@ class ApiKeyWildcardPlugin extends Plugin
 {
     var $config_class = 'ApiKeyWildcardConfig';
 
-    /** @var bool Route already connected in this request */
-    private static $routeConnected = false;
+    /** @var bool bootstrap() ran in this request: plugin and instance are active */
+    private static $running = false;
+
+    /** @var bool The 'api' signal is being sent for the wildcard sub-dispatcher */
+    private static $forwarding = false;
 
     /**
      * Only one instance of this plugin is needed.
@@ -40,22 +43,23 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
-     * Get the LegacyCleanup instance for osTicket's api/ directory
+     * Whether an active instance of this plugin was bootstrapped. osTicket
+     * only bootstraps active plugins with an enabled instance.
      */
-    private function getLegacyCleanup(): LegacyCleanup
+    static function isRunning(): bool
     {
-        return new LegacyCleanup(ROOT_DIR . 'api');
+        return self::$running;
     }
 
     /**
      * Bootstrap the plugin.
-     * Registers the wildcard route and runs the update check.
+     * Registers the wildcard routes and runs the update check.
      */
     function bootstrap()
     {
-        if (!self::$routeConnected) {
+        if (!self::$running) {
             Signal::connect('api', [$this, 'registerRoutes'], 'Dispatcher');
-            self::$routeConnected = true;
+            self::$running = true;
         }
 
         // Get current plugin version from plugin.php file
@@ -72,17 +76,45 @@ class ApiKeyWildcardPlugin extends Plugin
     }
 
     /**
-     * Handler of the 'api' signal: add the wildcard route to the dispatcher.
+     * Handler of the 'api' signal: add everything below /api/wildcard/ to
+     * the dispatcher.
      *
      * @param Dispatcher $dispatcher osTicket's API dispatcher
      */
     function registerRoutes($dispatcher)
     {
-        $dispatcher->append(url_post(PluginConstants::ROUTE_PATTERN, function ($format) {
-            require_once __DIR__ . '/api.wildcard.inc.php';
-            $controller = new WildcardTicketApiController();
+        // Our own sub-dispatcher gets the other plugins' routes, not this one
+        if (self::$forwarding) {
+            return;
+        }
+
+        $dispatcher->append(url(PluginConstants::ROUTE_PATTERN, function ($path) {
+            return $this->dispatchWildcard($path);
+        }));
+    }
+
+    /**
+     * Resolve a path below /api/wildcard/: the wildcard ticket route plus
+     * whatever other plugins register through the 'api' signal, which may
+     * also take over ticket creation. The dispatcher is only built for
+     * wildcard requests, after all plugins are bootstrapped.
+     *
+     * @param string $path Path below /api/wildcard, with leading slash
+     */
+    private function dispatchWildcard($path)
+    {
+        require_once __DIR__ . '/api.wildcard.inc.php';
+
+        $routes = patterns('', url_post(PluginConstants::TICKET_PATTERN, function ($format) {
+            $controller = new WildcardRouteTicketApiController();
             return $controller->create($format);
         }));
+
+        self::$forwarding = true;
+        Signal::send('api', $routes);
+        self::$forwarding = false;
+
+        return $routes->resolve($path);
     }
 
     /**
@@ -110,32 +142,15 @@ class ApiKeyWildcardPlugin extends Plugin
             error_log('[API Key Wildcard] Auto-created singleton instance');
         }
 
-        $errors = $this->getLegacyCleanup()->run();
-
-        // Save current version in config
         $pluginInfo = include(__DIR__ . '/plugin.php');
-        $this->getConfig()->set('installed_version', $pluginInfo['version'] ?? '1.0.0');
 
-        return count($errors) === 0 ? true : $errors;
+        return $this->performUpdate(null, $pluginInfo['version']);
     }
 
     /**
-     * Disable hook.
-     * The route is registered in bootstrap(), so there is nothing to
-     * unregister. Removes leftovers of older versions.
-     */
-    function disable()
-    {
-        foreach ($this->getLegacyCleanup()->run() as $error) {
-            error_log('[API Key Wildcard] ' . $error);
-        }
-
-        return true;
-    }
-
-    /**
-     * Perform update from old version to new version.
-     * This is called automatically when bootstrap() detects a version change.
+     * Remove what older versions left behind and remember the version.
+     * The version is only saved after a complete cleanup, so a failed one is
+     * retried on later requests.
      *
      * @param string|null $fromVersion Previously installed version
      * @param string $toVersion New version from plugin.php
@@ -143,29 +158,43 @@ class ApiKeyWildcardPlugin extends Plugin
      */
     function performUpdate($fromVersion, $toVersion)
     {
-        $errors = $this->getLegacyCleanup()->run();
+        $errors = (new LegacyCleanup(ROOT_DIR . 'api'))->run();
 
-        // Save installed version in config
-        $this->getConfig()->set('installed_version', $toVersion);
-
-        // Log update
-        if (count($errors) === 0) {
-            if ($fromVersion) {
-                error_log(sprintf(
-                    'API Key Wildcard Plugin: Updated from v%s to v%s',
-                    $fromVersion,
-                    $toVersion
-                ));
-            } else {
-                error_log(sprintf('API Key Wildcard Plugin: Installed v%s', $toVersion));
-            }
-        } else {
-            foreach ($errors as $error) {
-                error_log('[API Key Wildcard] ' . $error);
-            }
+        if ($errors) {
+            $this->logCleanupErrors($errors);
+            return $errors;
         }
 
-        return count($errors) === 0 ? true : $errors;
+        $this->getConfig()->set('installed_version', $toVersion);
+
+        if ($fromVersion) {
+            error_log(sprintf(
+                'API Key Wildcard Plugin: Updated from v%s to v%s',
+                $fromVersion,
+                $toVersion
+            ));
+        } else {
+            error_log(sprintf('API Key Wildcard Plugin: Installed v%s', $toVersion));
+        }
+
+        return true;
+    }
+
+    /**
+     * Log failed cleanup steps, at most once per hour: the cleanup is retried
+     * on every request until it succeeds.
+     */
+    private function logCleanupErrors(array $errors)
+    {
+        $config = $this->getConfig();
+        if (time() - (int) $config->get('cleanup_logged_at') < 3600) {
+            return;
+        }
+        $config->set('cleanup_logged_at', time());
+
+        foreach ($errors as $error) {
+            error_log('[API Key Wildcard] ' . $error);
+        }
     }
 }
 

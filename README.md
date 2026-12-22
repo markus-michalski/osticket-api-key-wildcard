@@ -26,12 +26,12 @@ In production environments, API keys should always be bound to specific IP addre
 - ✅ **Separate wildcard endpoint** - Standard API remains unchanged and secure
 - ✅ **No core modifications** - True plugin, can be easily enabled/disabled
 - ✅ **Nothing outside the plugin folder** - The route is registered through osTicket's API signal, no files are copied and no `.htaccess` is edited
-- ✅ **Automatic updates** - Version detection and auto-update on plugin file changes
+- ✅ **Automatic cleanup** - Files and rules left by versions up to 2.0.1 are removed after the update
 - ✅ **Apache & NGINX support** - Works with both web servers
 
 ## Requirements
 
-- **osTicket**: 1.18.x
+- **osTicket**: 1.18.0–1.18.5
 - **PHP**: 7.4+ (recommended: PHP 8.1+)
 - **Web Server**: Apache (with mod_rewrite) or NGINX
 

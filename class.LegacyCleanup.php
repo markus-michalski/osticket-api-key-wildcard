@@ -29,10 +29,37 @@ class LegacyCleanup
      */
     public function run(): array
     {
+        // Rules first, so no rule is left pointing at a deleted file
+        $htaccessErrors = $this->cleanHtaccess();
+
         return array_merge(
+            $htaccessErrors,
             $this->removeEndpointFile(),
-            $this->cleanHtaccess()
+            $htaccessErrors ? [] : $this->findRemainingRule()
         );
+    }
+
+    /**
+     * A rewrite rule to wildcard.php that differs from the known blocks is
+     * not edited, only reported.
+     */
+    private function findRemainingRule(): array
+    {
+        $path = $this->apiDir . '/.htaccess';
+        $endpoint = $this->apiDir . '/' . PluginConstants::LEGACY_ENDPOINT_FILE;
+        if (!file_exists($path) || file_exists($endpoint)) {
+            // Nothing to check, or the rule serves a file that is still there
+            return [];
+        }
+
+        $content = @file_get_contents($path);
+        if ($content === false
+            || !preg_match('/^[ \t]*RewriteRule[ \t]+\S*wildcard\S*[ \t]+\S*wildcard\.php/m', $content)
+        ) {
+            return [];
+        }
+
+        return [sprintf('Please remove the remaining rewrite rule for wildcard.php from %s manually.', $path)];
     }
 
     /**
@@ -47,17 +74,27 @@ class LegacyCleanup
 
         $content = @file_get_contents($path);
         if ($content === false) {
-            return [sprintf('Cannot read %s; please delete it manually.', $path)];
+            return $this->isGone($path) ? [] : [sprintf('Cannot read %s; please delete it manually.', $path)];
         }
         if (strpos($content, PluginConstants::LEGACY_ENDPOINT_MARKER) === false) {
             // Not ours: leave it alone
             return [];
         }
-        if (!@unlink($path)) {
+        if (!@unlink($path) && !$this->isGone($path)) {
             return [sprintf('Cannot delete %s; please delete it manually.', $path)];
         }
 
         return [];
+    }
+
+    /**
+     * Whether a parallel request has removed the file in the meantime.
+     */
+    private function isGone(string $path): bool
+    {
+        clearstatcache(true, $path);
+
+        return !file_exists($path);
     }
 
     /**
@@ -75,7 +112,14 @@ class LegacyCleanup
             return [sprintf('Cannot read %s; please remove the API Key Wildcard rules manually.', $path)];
         }
 
-        $cleaned = $this->removeWildcardRule($this->removeMultiViews($content));
+        $cleaned = $this->removeMultiViews($content);
+        do {
+            $previous = $cleaned;
+            $cleaned = $this->removeWildcardRule($previous);
+        } while ($cleaned !== $previous);
+        if ($cleaned !== $content) {
+            $cleaned = $this->removeSamplePathInfo($cleaned);
+        }
         if ($cleaned === $content) {
             return [];
         }
@@ -159,16 +203,40 @@ class LegacyCleanup
         }
 
         array_splice($lines, $first, $last - $first + 1);
+        // Do not leave two blank lines where the block was
+        if ($first > 0 && isset($lines[$first])
+            && trim($lines[$first - 1]) === '' && trim($lines[$first]) === ''
+        ) {
+            array_splice($lines, $first, 1);
+        }
 
         return implode('', $lines);
     }
 
     /**
-     * Write through a temporary file in the same directory and rename it,
-     * so a failed write never leaves a truncated .htaccess behind.
+     * Remove the three PATH_INFO lines of the sample .htaccess that versions
+     * up to 2.0.1 had in their repository. Only the exact block is touched.
+     */
+    private function removeSamplePathInfo(string $content): string
+    {
+        $lines = [];
+        foreach (PluginConstants::LEGACY_SAMPLE_PATH_INFO as $line) {
+            $lines[] = '[ \t]*' . preg_quote($line, '/') . '[ \t]*\R';
+        }
+        $result = preg_replace('/^' . implode('', $lines) . '(?:[ \t]*\R)?/m', '', $content);
+
+        return $result === null ? $content : $result;
+    }
+
+    /**
+     * Write through a temporary file in the same directory and rename it.
+     * If the directory is not writable, the file is written in place, which
+     * can truncate it when the disk is full.
      */
     private function writeAtomic(string $path, string $content): bool
     {
+        // Keep a symlinked .htaccess a symlink
+        $path = realpath($path) ?: $path;
         $mode = @fileperms($path);
         $tmp = @tempnam(dirname($path), '.htaccess.');
         if ($tmp !== false && dirname($tmp) !== dirname($path)) {
