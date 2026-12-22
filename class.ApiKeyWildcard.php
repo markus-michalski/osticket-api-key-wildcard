@@ -69,8 +69,8 @@ class ApiKeyWildcardPlugin extends Plugin
         // Get installed version from config
         $installedVersion = $this->getConfig()->get('installed_version');
 
-        // First time activation or update needed?
-        if (!$installedVersion || version_compare($installedVersion, $currentVersion, '<')) {
+        // First activation, update or downgrade: any difference counts
+        if ($installedVersion !== $currentVersion) {
             $this->performUpdate($installedVersion, $currentVersion);
         }
     }
@@ -187,7 +187,7 @@ class ApiKeyWildcardPlugin extends Plugin
 
         if ($fromVersion) {
             error_log(PluginConstants::LOG_PREFIX . sprintf(
-                'Updated from v%s to v%s',
+                'Version changed from v%s to v%s',
                 $fromVersion,
                 $toVersion
             ));

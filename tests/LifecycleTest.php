@@ -63,4 +63,27 @@ unlink($htaccess);
 
 check(logged('[API Key Wildcard] Installed v' . $version) >= 1, 'log lines share one prefix');
 
+// Update check on every request (#8)
+PluginConfig::$store = [];
+$plugin = new ApiKeyWildcardPlugin();
+$plugin->enable();
+$config = $plugin->instances[0]->getConfig();
+
+$config->set('installed_version', '999.0.0');
+nextRequest($plugin);
+check($config->get('installed_version') === $version, 'downgrade: update runs and stores the version');
+check(logged('Version changed from v999.0.0 to v' . $version) === 1, 'downgrade: logged');
+
+$runs = logged('Version changed');
+nextRequest($plugin);
+check(logged('Version changed') === $runs, 'same version: no update run');
+
+$config->set('installed_version', '1.0.0');
+file_put_contents($htaccess, "RewriteRule ^wildcard/(.*)$ wildcard.php/\$1 [L,QSA]\n");
+nextRequest($plugin);
+check($config->get('installed_version') === '1.0.0', 'failed update: version not saved');
+unlink($htaccess);
+nextRequest($plugin);
+check($config->get('installed_version') === $version, 'failed update: retried on the next request');
+
 finish();

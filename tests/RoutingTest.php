@@ -11,7 +11,7 @@ check((new WildcardApiController())->requireApiKey() === 'core key check', 'core
 check(!class_exists('WildcardTicketApiController', false), 'class name of the old api/wildcard.php stays free');
 
 $plugin = new ApiKeyWildcardPlugin();
-$plugin->getConfig()->set('installed_version', '999.0.0');
+$plugin->getConfig()->set('installed_version', (include __DIR__ . '/../plugin.php')['version']);
 $plugin->bootstrap();
 $plugin->bootstrap();
 check(ApiKeyWildcardPlugin::isRunning(), 'running after bootstrap');
